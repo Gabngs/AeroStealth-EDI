@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from src.bot import Bot  # noqa: E402
 from src.capture import find_hwnd  # noqa: E402
-from src.config import load_config  # noqa: E402
+from src.config import ROOT, load_config  # noqa: E402
 from src.control import is_foreground  # noqa: E402
 from src.killswitch import start_exit_watch  # noqa: E402
 from src.overlay_widget import BotOverlay  # noqa: E402
@@ -50,6 +50,10 @@ def main() -> None:
     if "--fijar" in sys.argv:                                     # prueba de fijado: mueve la mira, fija, suelta con shift y sigue; NO dispara
         bot.test_lock, bot.use_siege = True, False
         bot.log("[PRUEBA] Modo prueba de fijado: no se dispara ni se usa Siege.")
+    if "--traza" in sys.argv or "--parar-si" in sys.argv:         # guarda cuadro + decisiones cada segundo en logs/traza/
+        bot.trace_dir = ROOT / "logs" / "traza" / time.strftime("%Y%m%d_%H%M%S")
+        bot.trace_dir.mkdir(parents=True, exist_ok=True)
+        bot.log(f"Traza en {bot.trace_dir}")
     th = threading.Thread(target=bot.run, daemon=True, name="bot")
     th.start()
 
@@ -74,6 +78,19 @@ def main() -> None:
             quit_app()
 
         threading.Thread(target=auto, daemon=True, name="auto").start()
+
+    if "--parar-si" in sys.argv:                                  # la consola de administrador crea ese archivo para pararlo
+        flag = Path(sys.argv[sys.argv.index("--parar-si") + 1])
+
+        def watch_stop() -> None:
+            while not flag.exists():
+                time.sleep(0.2)
+            bot.toggle.running = False
+            bot.log("[CONSOLA] Orden de parar.")
+            time.sleep(1.0)
+            quit_app()
+
+        threading.Thread(target=watch_stop, daemon=True, name="parar").start()
 
     if "--start" in sys.argv:                                     # arranca ya activo, sin límite de tiempo (se para con Pausar/Cerrar)
         def start() -> None:

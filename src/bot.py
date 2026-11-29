@@ -4,6 +4,7 @@ Se inicia/detiene con el botón (toggle_key). Detecta y dibuja siempre; solo act
 Si sale la verificación anti-AFK se detiene y avisa; no la resuelve."""
 import atexit
 import ctypes
+import json
 import math
 import random
 import threading
@@ -17,7 +18,8 @@ from .afk_guard import afk_dialog_visible
 from .capture import ScreenCapture, find_hwnd
 from .config import ROOT
 from .control import Controls, is_foreground, user32
-from .hud import _bar_match, ammo_counts, ammo_empty, buff_count, target_distance, heat_bar, green_arrows, red_arrows, skill_key, target_hp
+from .hud import (_bar_match, ammo_counts, ammo_empty, green_arrows, heat_bar, missing_buffs, red_arrows, siege_active,
+                  skill_key, target_distance, target_hp)
 from .killswitch import Toggle
 from .metrics import Metrics
 from .overlay_widget import visible_rect
@@ -30,7 +32,27 @@ except Exception:  # noqa: BLE001
 NO_DAMAGE_S = 3.0        # mira fijada pero sin bajar la vida del objetivo durante este tiempo: soltarla con shift
 AVOID_S = 6.0            # tras soltar un objetivo que no se deja matar, no se vuelve a elegir durante este tiempo
 LOCK_PX = 40             # el cursor está "sobre" el enemigo si está a menos de estos píxeles de su centro
+DRIFT_NO_DAMAGE_S = 5.0  # en Siege sin bajarle vida a nada durante esto: la cámara se fue; quitar Siege la devuelve
+DRIFT_FEW_S = 3.0        # lo mismo si durante esto se ven menos de DRIFT_MIN_BOXES enemigos
+DRIFT_MIN_BOXES = 4
+DRIFT_MIN_SIEGE_S = 8.0  # "pocos enemigos" solo cuenta con Siege activo al menos esto (evita encender y apagar sin parar)
+RECENTER_S = 2.5         # en Siege, tiempo máximo para centrar un fijado antes de contar "sin daño"
+HEAT_STOP = 0.12         # barra de calor (fracción que queda) a la que se suelta el clic
+HEAT_RESUME = 0.6        # y a la que se vuelve a disparar
+NEW_TARGET_HP = 0.15     # subida de la vida del objetivo que significa "ahora hay otro fijado"
+DYING_HP = 0.35          # si el anterior estaba por debajo de esto, se cuenta como eliminado
 AFK_CHECK_S = 1.0        # la comprobación anti-AFK es cara: una vez por segundo
+AFK_CONFIRM = 3          # comprobaciones seguidas para darla por real (mientras tanto el bot no actúa)
+HUD_ZONES = [(0.0, 0.0, 1.0, 0.09), (0.0, 0.0, 0.21, 0.18), (0.89, 0.0, 1.0, 0.31),     # fracciones x1, y1, x2, y2:
+             (0.0, 0.855, 0.20, 1.0), (0.82, 0.855, 1.0, 1.0), (0.40, 0.94, 0.60, 1.0),  # una caja ahí no es un enemigo
+             (0.87, 0.38, 1.0, 0.50)]                                                    # panel de eventos (FFA)
+SELF_ZONE = (0.42, 0.47, 0.58, 0.77)     # sin Siege (tercera persona) ahí está siempre el personaje propio
+TURN_MIN_BOXES = 3       # giro de búsqueda: con menos enemigos a la vista que esto...
+TURN_AFTER_S = 1.5       # ...durante este tiempo y sin nada fijado, girar la nave
+TURN_COOLDOWN_S = 3.0    # tiempo mínimo entre giros: dar tiempo a ver y atacar lo nuevo
+TURN_OUT_OF_RANGE = 3    # también si se fijan tantos fuera de alcance seguidos sin hacer daño
+HUD_LOST_S = 5.0         # sin contador de munición durante esto (ciudad, hangar, carga): no tocar nada
+MAX_RECOVERIES = 5       # veces seguidas que se recupera de "sin daño" teniendo munición antes de detenerse
 ON_TARGET_PX = 70        # el cursor está sobre el fijado si está a menos de esto del centro de las flechas verdes
 KNOWN_TTL_S = 25.0       # tiempo que se recuerda una calabaza que ya no se ve (casi no se mueven)
 DEAD_S = 4.0             # tras matar una, no volver a su sitio durante este tiempo (reaparece)
@@ -159,6 +181,8 @@ class Bot:
         d = cfg["detector"]
         self.model = YOLO(str(ROOT / d["yolo_weights"]))
         self.conf, self.max_det = d["conf"], d.get("max_det", 10)
+        self.imgsz, self.min_box = d.get("imgsz", 800), d.get("min_box_px", 0)
+        self.trace_dir, self._trace_t = None, 0.0                    # scripts/bot.py --traza: guarda lo que ve, 1 vez por segundo
         self.cap = ScreenCapture(cfg["capture"])
         self.ctl = Controls()
         atexit.register(self.ctl.release_all)                       # nunca dejar un clic o tecla pegados
@@ -172,7 +196,7 @@ class Bot:
         self.stop = False
         self.msg = "Iniciando…"
         self.fps = 0.0
-        self._afk_next, self._afk = 0.0, False
+        self._afk_next, self._afk_hits, self._afk_job = 0.0, None, None
         self._last_msg: dict[str, float] = {}
         self.test_lock, self.test_n = False, 0                       # modo prueba de fijado (scripts/bot.py --fijar): sin disparar
         mc = cfg.get("metrics") or {}
@@ -218,6 +242,16 @@ class Bot:
         self.fails = 0                          # objetivos seguidos soltados sin haberles hecho daño
         self.hover_t = None                     # desde cuándo el cursor está sobre un enemigo sin que se fije
         self.siege_on, self.siege_t, self.siege_hold = False, 0.0, 0.0   # Siege solo si el enemigo se mueve
+        self.siege_check_t, self.far_reads = 0.0, 0
+        self._afk_hits, self._afk_next, self.off_t = None, 0.0, None
+        self.progress_t = self.crowd_t = time.time()    # último daño hecho y último momento con enemigos a la vista
+        self.recoveries, self.hud_t = 0, 0.0          # hud_t: último momento con el contador de munición a la vista
+        self.allow_move = self.cfg["controls"].get("allow_move", True)
+        c = self.cfg["controls"]
+        self.turn_scan, self.turn_hold = c.get("turn_scan", False), float(c.get("turn_hold_s", 0.5))
+        self.turn_steps = int(c.get("turn_steps", 3))
+        self.turn_pos, self.turn_dir, self.turn_next = 0, 1, 0.0    # pasos girados desde el inicio y sentido (1 = d)
+        self.few_t, self.oor_streak = time.time(), 0
         self.ammo_empty, self.heat, self.hot = False, None, False
         self.fire_s, self.heat_t = 0.0, time.time()                 # segundos de fuego acumulados (calor del arma)
         self._diag_saved = False
@@ -259,8 +293,19 @@ class Bot:
                 time.sleep(0.1)
 
     def _detect(self, frame) -> list:
-        r = self.model.predict(frame, conf=self.conf, imgsz=800, max_det=self.max_det, verbose=False)[0]
-        return [(*b.xyxy[0].tolist(), float(b.conf[0])) for b in r.boxes]
+        r = self.model.predict(frame, conf=self.conf, imgsz=self.imgsz, max_det=self.max_det, verbose=False)[0]
+        h, w = frame.shape[:2]
+        out = []
+        for b in r.boxes:
+            x1, y1, x2, y2 = b.xyxy[0].tolist()
+            cx, cy = (x1 + x2) / 2 / w, (y1 + y2) / 2 / h
+            if max(x2 - x1, y2 - y1) < self.min_box * w / 1920:      # diminuto = fuera de alcance
+                continue
+            zones = HUD_ZONES if self.siege_on else HUD_ZONES + [SELF_ZONE]
+            if any(zx1 <= cx <= zx2 and zy1 <= cy <= zy2 for zx1, zy1, zx2, zy2 in zones):
+                continue
+            out.append((x1, y1, x2, y2, float(b.conf[0])))
+        return out
 
     def _track(self, boxes: list) -> list:
         """Asocia las detecciones con enemigos ya vistos (<80 px), suaviza su posición y solo devuelve los que se
@@ -299,6 +344,9 @@ class Bot:
             return (t["c"][0] - t["wh"][0] / 2, t["c"][1] - t["wh"][1] / 2, t["c"][0] + t["wh"][0] / 2,
                     t["c"][1] + t["wh"][1] / 2, t["conf"])
         self.fresh_boxes = [box(t) for t in stable if t["miss"] == 0]    # vistos en este cuadro (en Siege la cámara se mueve)
+        if self.siege_on:                                            # la cámara gira: sin esperar 3 cuadros ni suavizar
+            self.fresh_boxes = [b for b in boxes if b[4] >= DOUBT_CONF]
+            return self.fresh_boxes
         return [box(t) for t in stable]
 
     def warmup(self) -> None:
@@ -374,6 +422,8 @@ class Bot:
                 elif not self.msg.startswith("Detenido"):
                     self.msg = "Esperando el botón de inicio"
                 self.publish(frame, boxes, cur, active)
+                if active and self.trace_dir is not None:
+                    self._trace(frame, boxes, cur, hp)
                 if active:
                     self.m.timers["loop"].append(time.perf_counter() - t_loop)
         finally:
@@ -394,12 +444,33 @@ class Bot:
         x1, y1, x2, y2 = self.panel_rect
         return x1 - 6 <= pt.x <= x2 + 6 and y1 - 6 <= pt.y <= y2 + 6
 
-    def _afk_dialog(self, frame) -> bool:
+    def _afk_dialog(self, frame) -> int | None:
+        """Comprobaciones seguidas en las que se ve la verificación anti-AFK (0 = no se ve; None = aún sin comprobar).
+        La comprobación tarda ~250 ms, así que va en un hilo para no frenar el bucle."""
         now = time.time()
-        if now >= self._afk_next:
+        if now >= self._afk_next and not (self._afk_job and self._afk_job.is_alive()):
             self._afk_next = now + AFK_CHECK_S
-            self._afk = afk_dialog_visible(frame)
-        return self._afk
+            self._afk_job = threading.Thread(target=self._afk_check, args=(frame.copy(),), daemon=True, name="afk")
+            self._afk_job.start()
+        return self._afk_hits
+
+    def _afk_check(self, frame) -> None:
+        self._afk_hits = (self._afk_hits or 0) + 1 if afk_dialog_visible(frame) else 0
+        if self._afk_hits == 1:                                      # se guarda para comprobar si era real
+            out = ROOT / "logs" / "afk"
+            out.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(out / f"{time.strftime('%Y%m%d_%H%M%S')}.png"), frame)
+
+    def _trace(self, frame, boxes, cur, hp) -> None:
+        now = time.time()
+        if now - self._trace_t < 3.0:
+            return
+        self._trace_t = now
+        name = str(self.trace_dir / f"{int(now * 1000)}")
+        cv2.imwrite(name + ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        with open(name + ".json", "w", encoding="utf-8") as fh:
+            json.dump({"boxes": [[round(v, 2) for v in b] for b in boxes], "cursor": cur, "hp": hp, "siege": self.siege_on,
+                       "target": self.target_c, "kills": self.kills, "msg": self.msg}, fh, default=float)
 
     def step(self, frame, boxes, cur, hp) -> None:
         hwnd = find_hwnd(self.cfg["capture"])
@@ -413,9 +484,15 @@ class Bot:
             why = "cursor sobre el panel" if self._cursor_on_panel() else f"movimiento de {self.aim.last_delta:.0f} px"
             self.say("usuario", f"Mouse en uso ({why}): el bot espera.", 3)
             return
-        if self._afk_dialog(frame):
+        afk = self._afk_dialog(frame)
+        if afk is None:                                              # recién activado: no actuar sin la primera comprobación
+            return
+        if afk:
             self.aim.set_target(None)
             self.ctl.release_all()
+            if afk < AFK_CONFIRM:
+                self.say("afk", "Posible verificación anti-AFK: espero a confirmarlo sin tocar nada.", 1.0)
+                return
             self.toggle.running = False
             self.msg = "VERIFICACIÓN ANTI-AFK: resuélvela tú"
             self.log("VERIFICACIÓN ANTI-AFK en pantalla: bot detenido. Resuélvela tú y vuelve a iniciarlo.")
@@ -426,7 +503,16 @@ class Bot:
             self.ammo_t = time.time()
             self.ammo = ammo_counts(frame)
             self.ammo_empty = ammo_empty(frame)                      # icono rojo: sin munición aunque no se lean los dígitos
-        self._heat_tick(time.time())                                 # calor del arma por tiempo de disparo (sin leer la barra)
+        if self.ammo[0] is not None or self.ammo_empty:
+            self.hud_t = time.time()
+        if time.time() - self.hud_t > HUD_LOST_S:                    # en la ciudad o en un menú los clics mueven objetos
+            self.aim.set_target(None)
+            self.ctl.release_all()
+            self.last_hp = None
+            self.say("hud", "No veo el contador de munición (¿ciudad, hangar o carga?): en pausa sin tocar nada.", 5)
+            return
+        self._sync_siege(frame, time.time())
+        self._heat_tick(time.time(), frame)                          # calor del arma: la barra naranja (o el tiempo si no se lee)
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)                 # una sola conversión para las dos búsquedas de flechas
         self.red_n = getattr(self, "red_n", 0) + 1
         if self.red_n % 3 == 1:                                      # los carteles rojos cambian despacio: 1 de cada 3 cuadros basta
@@ -437,11 +523,15 @@ class Bot:
         locked = seen or (self.last_hp is not None and self.none_ticks < LOST_TICKS)   # un parpadeo no cuenta como "murió"
         on_lock = arrows is not None and cur is not None and math.hypot(arrows[0] - cur[0], arrows[1] - cur[1]) < ON_TARGET_PX
         self.m.tick(locked, self.siege_on, self._ammo_low())
+        if not self.test_lock and self._drift_check(time.time(), boxes):
+            return
         if self.test_lock:                                           # modo prueba de fijado: sin disparar ni Siege ni mantenimiento
             if locked and time.time() >= self.release_until:
                 self.test_attack(hp if hp is not None else 1.0, arrows)
             else:
                 self.search(frame, boxes, cur)
+            return
+        if self._turn_search(time.time(), boxes, locked):
             return
         if not locked:
             self._periodic(frame)
@@ -449,6 +539,93 @@ class Bot:
             self.attack(frame, hp if hp is not None else (self.last_hp if self.last_hp is not None else 1.0), arrows, cur)
         else:                                                        # sin objetivo, o recién soltado: buscar otro
             self.search(frame, boxes, cur)
+
+    def _sync_siege(self, frame, now: float) -> None:
+        """Siege se lee de la pantalla (su icono en la fila de buffs): la bandera interna se desincronizaba si el juego
+        lo cancelaba o si lo pulsaba el usuario. Tras pulsar la tecla se espera a que el icono cambie."""
+        if now - self.siege_check_t < 0.4 or now - self.siege_t < 1.2:
+            return
+        self.siege_check_t = now
+        on = siege_active(frame)
+        if on is None or on == self.siege_on:
+            return
+        self.siege_on = on
+        self.known, self.tracks, self.arrow_hist = [], [], []        # la perspectiva cambia con Siege: reaprender
+        self.transit_t = self.empty_since = None
+        self.log(f"Siege según la pantalla: {'ACTIVO' if on else 'apagado'}.")
+
+    def _drift_check(self, now: float, boxes: list) -> bool:
+        """Con Siege el mouse gira la cámara y puede acabar mirando al mar o a un obstáculo. Si deja de hacer daño o casi
+        no ve enemigos, se quita Siege (la cámara vuelve detrás del personaje) y se suelta la mira; la cadena lo vuelve a
+        activar al fijar el siguiente. Devuelve True si lo ha hecho."""
+        if not self.siege_on or now < self.cool_until:
+            self.progress_t = self.crowd_t = now
+            return False
+        if len(boxes) >= DRIFT_MIN_BOXES:
+            self.crowd_t = now
+        if now - self.progress_t > DRIFT_NO_DAMAGE_S:
+            why = f"{DRIFT_NO_DAMAGE_S:.0f} s sin hacer daño"
+        elif now - self.crowd_t > DRIFT_FEW_S and now - self.siege_t > DRIFT_MIN_SIEGE_S:
+            why = "casi sin enemigos a la vista"
+        else:
+            return False
+        self.aim.set_target(None)
+        self.ctl.button_up("left")
+        self.siege(False)
+        if self.siege_on:                                    # recién pulsada la tecla: se reintenta en el siguiente ciclo
+            return False
+        self.log(f"La cámara se fue ({why}): quito Siege para recuperar la vista.")
+        self.m.count("drift_resets")
+        self.m.event("drift_reset", why=why)
+        time.sleep(0.4)
+        self.ctl.tap("shift", 0.1)
+        self.last_hp = self.target_c = self.choice_c = None
+        self.known, self.tracks, self.arrow_hist = [], [], []
+        self.transit_t = self.empty_since = None
+        self.siege_hold = time.time() + SIEGE_SETTLE_S
+        return True
+
+    def _turn_search(self, now: float, boxes: list, locked: bool) -> bool:
+        """Zona limpia (pocos enemigos o todos fuera de alcance): girar la nave a buscar más. Va hacia la derecha (d) hasta
+        turn_steps pasos y vuelve a la izquierda (a) hasta el punto de partida, así no se aleja de la zona. En tierra a/d
+        solo giran, no desplazan. Siege detiene la nave: antes se quita. Devuelve True si ha usado este ciclo."""
+        far = self.oor_streak >= TURN_OUT_OF_RANGE
+        if not self.turn_scan or (not far and (locked or len(boxes) >= TURN_MIN_BOXES)):
+            self.few_t = now
+            return False
+        if now < self.turn_next or now < self.siege_hold or (not far and now - self.few_t < TURN_AFTER_S):
+            return False
+        self.aim.set_target(None)
+        self.ctl.button_up("left")
+        if self.siege_on:
+            if self.siege_t and now - self.siege_t < DRIFT_MIN_SIEGE_S and not far:
+                return False                                 # recién activado: puede estar llegando al siguiente
+            self.siege(False)
+            if self.siege_on:
+                return True
+            time.sleep(0.4)
+        if locked:
+            self.ctl.tap("shift", 0.1)
+        if not self.toggle.running:
+            return True
+        key = "d" if self.turn_dir > 0 else "a"
+        self.ctl.tap(key, self.turn_hold)
+        self.turn_pos += self.turn_dir
+        if self.turn_pos >= self.turn_steps:
+            self.turn_dir = -1
+        elif self.turn_pos <= 0:
+            self.turn_dir = 1
+        why = "enemigos fuera de alcance" if far else "pocos enemigos a la vista"
+        self.log(f"Giro con {key} ({why}); posición {self.turn_pos}/{self.turn_steps}.")
+        self.m.count("turns")
+        self.m.event("turn", key=key, pos=self.turn_pos, why=why)
+        done = time.time()
+        self.turn_next, self.few_t, self.oor_streak = done + TURN_COOLDOWN_S, done, 0
+        self.siege_hold = done + SIEGE_SETTLE_S
+        self.known, self.tracks, self.dead, self.arrow_hist = [], [], [], []      # otra vista: aprender de nuevo
+        self.avoid = self.choice_c = self.target_c = self.last_hp = None
+        self.transit_t = self.empty_since = None
+        return True
 
     # ---------- mantenimiento ----------
     def _periodic(self, frame) -> None:
@@ -460,13 +637,13 @@ class Bot:
             lat = self.m.timers["loop"]
             ms = f", ciclo {1000 * sum(lat[-200:]) / len(lat[-200:]):.0f} ms" if lat else ""
             self.log(f"[{mins:.1f} min] eliminados: {self.kills} ({self.kills / max(mins, 1e-6):.1f}/min), fps {self.fps:.0f}{ms}")
-        if now >= self.next_maneuver and self.last_hp is None and not self.siege_on:
+        if self.allow_move and now >= self.next_maneuver and self.last_hp is None and not self.siege_on:
             self.maneuver()
         elif self.last_hp is None:
             self.maintain(frame)
 
     def maintain(self, frame) -> None:
-        """Sin enemigo fijado: recarga munición si se acaba y renueva los buffs (6 y 7 de la barra 3) si caducaron."""
+        """Sin enemigo fijado: recarga munición si se acaba y vuelve a lanzar los buffs que no estén activos."""
         now = time.time()
         if now < self.maint_t or self.siege_on or now < self.siege_hold:
             return
@@ -478,13 +655,14 @@ class Bot:
             self.m.event("reload", ammo=self.ammo[0], empty=self.ammo_empty)
             self.cast([("ammo_recharge_box", 0.45)])
             return
-        bc = buff_count(frame)
-        if bc is not None and bc < 2 and now >= self.buff_cool:
+        names = (self.cfg["controls"].get("bot_skills") or {}).get("buffs") or ["fire_shot", "concentration"]
+        miss = missing_buffs(frame, names)
+        if miss and now >= self.buff_cool:
             self.buff_cool = now + BUFF_RETRY_S
-            self.log(f"Buffs activos: {bc}. Los renuevo (fire_shot y concentration).")
+            self.log(f"Buffs sin activar: {', '.join(miss)}. Los lanzo.")
             self.m.count("buff_casts")
-            self.m.event("buffs", active=bc)
-            self.cast([("fire_shot", 0.6), ("concentration", 0.6)])   # en reuso el icono sale oscuro: 0.6-0.7
+            self.m.event("buffs", missing=miss)
+            self.cast([(n, 0.6) for n in miss])                       # en reuso el icono sale oscuro: 0.6-0.7
 
     def _ammo_low(self) -> bool:
         std = self.ammo[0]
@@ -505,7 +683,7 @@ class Bot:
                 key = skill_key(fr, name, thr)
                 if not key:                                          # diagnóstico: puntuaciones y captura de lo que ve el bot
                     h, w = fr.shape[:2]
-                    strip = fr[int(0.86 * h):int(0.98 * h), int(0.38 * w):int(0.64 * w)]
+                    strip = fr[int(0.86 * h):h, int(0.38 * w):int(0.64 * w)]
                     sg, sx = _bar_match(strip, "siege_mode", w / 1920.0)
                     sc, sxx = _bar_match(strip, name, w / 1920.0)
                     self.log(f"[diag] {name}: marco {w}x{h}, siege {sg:.2f}@{sx}, {name} {sc:.2f}@{sxx} (umbral {thr})")
@@ -563,9 +741,25 @@ class Bot:
             self.last_hp = self.target_c = self.hover_t = None
             self.log("[PRUEBA] Suelto con shift y busco otro (sin disparar).")
 
-    def _heat_tick(self, now: float) -> None:
-        """Modelo de calor por tiempo: con el clic pulsado sube; suelto baja al doble de rápido. Al llegar a FIRE_MAX_S
-        se suelta el clic COOL_S segundos (attack() lo respeta con cool_until)."""
+    def _heat_tick(self, now: float, frame=None) -> None:
+        """Calor del arma. Manda la barra naranja: se suelta el clic al quedar HEAT_STOP y se vuelve en HEAT_RESUME. Si
+        nunca se ha podido leer, modelo por tiempo: con el clic pulsado sube; suelto baja al doble de rápido y al llegar a
+        FIRE_MAX_S se suelta COOL_S segundos. attack() respeta cool_until en los dos casos."""
+        bar = heat_bar(frame) if frame is not None else None
+        if bar is not None:
+            self.heat = bar
+            if not self.hot and bar <= HEAT_STOP:
+                self.hot = True
+                self.m.count("heats")
+                self.m.event("heat", bar=round(bar, 2))
+                self.log(f"Arma caliente (barra al {bar:.0%}): suelto el clic hasta el {HEAT_RESUME:.0%}.")
+            elif self.hot and bar >= HEAT_RESUME:
+                self.hot, self.cool_until = False, 0.0
+            if self.hot:
+                self.cool_until = now + 0.5
+        if self.heat is not None:                                    # la barra se lee: el modelo por tiempo no se usa
+            self.heat_t = now
+            return
         dt = min(now - self.heat_t, 0.5)
         self.heat_t = now
         if "left" in self.ctl.buttons_down:
@@ -590,7 +784,7 @@ class Bot:
             self.say("calor", "Arma recalentada: espero a que se enfríe.", 2.0)
             return
         dist = self._lock_distance(frame, arrows, now)
-        if arrows is not None and ((dist is not None and dist > self.range_std) or now < self.oor_until):
+        if arrows is not None and (self.far_reads >= 2 or now < self.oor_until):    # dos lecturas: un texto encima engaña a una
             self._out_of_range(frame, dist, arrows, now)                    # fuera del rango del arma estándar: no disparar, soltar e ir a otro
             return
         if self._ammo_low():                                         # sin munición: no esperar 3 s para soltar y recargar
@@ -610,7 +804,15 @@ class Bot:
             self.transit_t = None
             if arrows is not None:
                 self.target_c = arrows                               # el fijado de ahora (para anotarlo como muerto)
-                self._siege_push(cur, self._candidates(arrows))
+            # centrado no se empuja el mouse (al morir, el juego fija solo el siguiente de la zona); descentrado sí:
+            # los disparos salen hacia la mira y no le harían daño
+            if arrows is not None and cur is not None and math.hypot(arrows[0] - cur[0], arrows[1] - cur[1]) >= ON_TARGET_PX:
+                self.off_t = self.off_t or now
+                self._siege_push(cur, [(arrows[0] - 1, arrows[1] - 1, arrows[0] + 1, arrows[1] + 1, 1.0)])
+                if now - self.off_t < RECENTER_S:                    # mientras se centra, no cuenta como "sin daño"
+                    self.hp_t = now
+            else:
+                self.off_t = None
         elif on_target or now - self.on_target_t < 1.5:              # un parpadeo de las flechas no suelta el clic: se mantiene
             self.aim.set_target(None)
             self.ctl.button_down("left")
@@ -627,7 +829,16 @@ class Bot:
             self.last_hp, self.hp_t, self.stuck = hp, now, 0
             self.m.locked_on()
             self.log(f"Enemigo fijado, vida {hp:.0%}. Disparo.")
-        if hp < self.last_hp - 0.004:
+        if hp < self.last_hp - 0.004 or (hp > self.last_hp + NEW_TARGET_HP and self.last_hp < DYING_HP):
+            self.progress_t, self.recoveries, self.oor_streak = now, 0, 0     # daño hecho o muerte
+        if hp > self.last_hp + NEW_TARGET_HP:                        # la vida sube de golpe: el juego ya fijó a otro
+            if self.last_hp < DYING_HP:
+                self.kills += 1
+                self.log(f"Enemigo eliminado, el juego fijó el siguiente (total {self.kills}).")
+                self.m.kill(dist=self.lock_dist)
+                self.m.locked_on()
+            self.last_hp, self.hp_t, self.stuck, self.fails, self.heat_tries = hp, now, 0, 0, 0
+        elif hp < self.last_hp - 0.004:
             self.last_hp, self.hp_t, self.stuck, self.fails, self.heat_tries = hp, now, 0, 0, 0
         elif now - self.hp_t > (SIEGE_NO_DAMAGE_S if self.siege_on else NO_DAMAGE_S):
             self.unstick()
@@ -638,7 +849,7 @@ class Bot:
         """Lee el número de distancia bajo el fijado (3 veces por segundo). Si no se puede leer guarda unos recortes
         (logs/dist_crops) para aprender los dígitos que falten con scripts/aprender_distancia.py."""
         if arrows is None:
-            self.lock_dist = None
+            self.lock_dist, self.far_reads = None, 0
             return None
         if now - self.dist_t >= 0.3:
             self.dist_t = now
@@ -651,6 +862,7 @@ class Bot:
                 out.mkdir(parents=True, exist_ok=True)
                 cv2.imwrite(str(out / f"{time.strftime('%H%M%S')}_{x}_{y}.png"), frame[y + int(40 * h / 1080):y + int(110 * h / 1080), max(0, x - 80):x + 80])
             self.lock_dist = d
+            self.far_reads = self.far_reads + 1 if d is not None and d > self.range_std else 0
         return self.lock_dist
 
     def _out_of_range(self, frame, dist, arrows, now: float) -> None:
@@ -662,6 +874,7 @@ class Bot:
             self.oor_until = now + 1.0
             self.log(f"Fijado a {dist} (rango {self.range_std:.0f}): fuera de alcance, lo suelto y busco otro.")
             self.m.count("out_of_range")
+            self.oor_streak += 1
             self.m.event("out_of_range", dist=dist)
             if self.siege_on:
                 self.siege(False)
@@ -669,7 +882,7 @@ class Bot:
             self.ctl.tap("shift", 0.1)
             self.release_until = now + 1.5
             self.avoid = (arrows, now + AVOID_S)
-            self.choice_c = self.target_c = None
+            self.choice_c = self.target_c = self.last_hp = None      # soltado, no muerto: que no cuente como eliminado
         cands = self._candidates(arrows)
         cur_xy = self.aim.target
         if cands and cur_xy is None:
@@ -751,7 +964,7 @@ class Bot:
             return
         std = self.ammo[0]
         ammo_low = self._ammo_low()
-        hot_bar = self.fire_s >= FIRE_MAX_S * 0.8
+        hot_bar = self.heat < 0.25 if self.heat is not None else self.fire_s >= FIRE_MAX_S * 0.8
         if not ammo_low and hot_bar and self.heat_tries < MAX_HEAT:  # casi recalentada: soltar el clic y esperar
             self.heat_tries += 1
             self.cool_until = time.time() + COOL_S
@@ -767,8 +980,8 @@ class Bot:
         else:
             self.fails += 1
         self.log(f"Fijado sin daño en {NO_DAMAGE_S:.0f} s: suelto con shift y busco otro objetivo.")
-        # en cadena y quedan otros: Siege se queda, solo se suelta este; pero sin munición se sale de Siege para poder recargar (plan 1b)
-        if self.siege_on and (ammo_low or not self._candidates(self.target_c)):
+        # con Siege activo shift no suelta la mira: se apaga Siege, se suelta y la cadena lo vuelve a activar
+        if self.siege_on:
             self.siege(False)
             self.transit_t = None
             time.sleep(0.5)
@@ -776,13 +989,18 @@ class Bot:
         self.release_until = time.time() + 1.5
         if self.target_c is not None:
             self.avoid = (self.target_c, time.time() + AVOID_S)      # que no vuelva a elegir ese mismo enseguida
-        if self.fails >= MAX_FAILS:
+        if self.fails >= MAX_FAILS and not ammo_low and (std or 0) > 100 and self.recoveries < MAX_RECOVERIES:
+            self.recoveries += 1                                     # hay munición: obstáculos, no falta de balas
+            self.fails = self.stuck = 0
+            self.avoid = None
+            self.log(f"{MAX_FAILS} objetivos sin daño con munición ({std}): sigo con otros ({self.recoveries}/{MAX_RECOVERIES}).")
+        elif self.fails >= MAX_FAILS:
             self.toggle.running = False
             self.msg = "Sin daño repetido: ¿sin munición?"
             self.log(f"{MAX_FAILS} objetivos seguidos sin daño: me detengo. Revisa la munición del arma estándar (arriba a la izquierda).")
             for _ in range(3):
                 winsound.Beep(900, 250)
-        elif self.stuck >= 2:
+        elif self.stuck >= 2 and self.allow_move:
             self.log("Sigue sin daño: avanzo un poco para despejar la línea.")
             self.ctl.tap("w", 0.6)
         self.last_hp = None

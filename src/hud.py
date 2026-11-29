@@ -99,25 +99,10 @@ def red_arrows(frame, hsv=None) -> list[tuple[float, float]]:
     return found
 
 
-_SIEGE_T = None
-
-
-def siege_active(frame):
-    """True/False según el icono de Siege activo (arriba a la izquierda, junto a la munición); None si no hay plantilla."""
-    global _SIEGE_T
-    from .config import ROOT
-    if _SIEGE_T is None:
-        t = cv2.imread(str(ROOT / "assets" / "siege_icon.png"))
-        if t is None:
-            return None
-        _SIEGE_T = t
-    h, w = frame.shape[:2]
-    strip = frame[int(0.03 * h):int(0.12 * h), int(0.10 * w):int(0.32 * w)]
-    k = w / 1904.0
-    t = _SIEGE_T if abs(k - 1) < 0.03 else cv2.resize(_SIEGE_T, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-    if t.shape[0] >= strip.shape[0] or t.shape[1] >= strip.shape[1]:
-        return None
-    return bool(cv2.matchTemplate(strip, t, cv2.TM_CCOEFF_NORMED).max() >= 0.75)
+def siege_active(frame) -> bool | None:
+    """True/False según el icono de Siege Mode en la fila de buffs activos (arriba a la izquierda); None sin HUD."""
+    sc = buff_scores(frame, ["siege_mode"])
+    return None if sc is None else sc["siege_mode"] >= BUFF_THR
 
 
 # ---------- munición (arriba a la izquierda): 5 dígitos azul claro bajo cada barra naranja ----------
@@ -125,31 +110,51 @@ _DIGITS = None
 CELL = (10, 14)                 # tamaño normalizado de cada dígito (ancho, alto)
 
 
+def _orange(bgr):
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    return ((hsv[..., 0] < 18) | (hsv[..., 0] > 170)) & (hsv[..., 1] > 150) & (hsv[..., 2] > 150)
+
+
+BARS_END = 252            # las dos barras terminan antes de esta columna; los iconos de buffs empiezan después
+BAR_GAP = 124             # la barra de munición avanzada empieza estos píxeles (a 1920) a la derecha de la estándar
+
+
+def _ammo_anchor(frame):
+    """(primera fila, última fila, columna donde empieza la barra estándar) de las barras naranjas sobre la munición,
+    o None si no se ve el HUD. Todo lo de arriba a la izquierda se mide desde aquí: la altura cambia ~30 px entre
+    ventana (con barra de título) y pantalla completa. Las barras se vacían con el calor, así que basta con un trozo de
+    cualquiera de las dos (siempre se llenan desde la izquierda)."""
+    h, w = frame.shape[:2]
+    k = w / 1920.0
+    m = _orange(frame[: int(0.062 * h), : int(BARS_END * k)])      # sin llegar a los iconos de buffs (algunos son naranjas)
+    rows = np.where(m.sum(1) >= 12 * k)[0]
+    for group in np.split(rows, np.where(np.diff(rows) > 2)[0] + 1):
+        if not 2 <= len(group) <= 7 * k:                   # la barra es fina; el círculo de vida (mismo color) no
+            continue
+        cols = np.where(m[group[0]:group[-1] + 1].sum(0) >= 2)[0]
+        cols = cols[cols > 20 * k]
+        if not len(cols):
+            continue
+        left = cols[0] if cols[0] < 100 * k else cols[0] - BAR_GAP * k   # estándar vacía: se deduce de la avanzada
+        if not 25 * k <= left <= 44 * k:                  # naranja del escenario detrás del HUD (franjas del hangar)
+            continue
+        return int(group[0]), int(group[-1]), int(left)
+    return None
+
+
 def _ammo_cells(frame):
     """[(celdas_std, celdas_avanzada)]: cada una son 5 recortes binarios normalizados de dígitos; None si no se ve el HUD."""
     h, w = frame.shape[:2]
     k = w / 1920.0
-    roi = frame[: int(0.10 * h), : int(0.30 * w)]
-    hsv = cv2.cvtColor(roi[: int(0.062 * h)], cv2.COLOR_BGR2HSV)       # solo la franja de las barras (el círculo de vida es del mismo color)
-    m = ((hsv[..., 0] < 18) | (hsv[..., 0] > 170)) & (hsv[..., 1] > 150) & (hsv[..., 2] > 150)
-    rows = np.where(m.sum(1) >= 40 * k)[0]
-    if not len(rows):
+    anchor = _ammo_anchor(frame)
+    if anchor is None:
         return None
-    cols = np.where(m[rows[0]:rows[-1] + 1].sum(0) >= 2)[0]
-    runs, s, p = [], cols[0], cols[0]
-    for c in list(cols[1:]) + [10 ** 6]:
-        if c - p > 6 * k:
-            runs.append((s, p))
-            s = c
-        p = c
-    bars = [r for r in runs if r[1] - r[0] >= 60 * k][:2]
-    if len(bars) < 2:
-        return None
-    y0, y1 = int(rows[-1] + 6 * k), int(rows[-1] + 22 * k)
+    _, bottom, left = anchor
+    y0, y1 = int(bottom + 6 * k), int(bottom + 22 * k)
     out = []
-    for a, b in bars:
-        x0, x1 = int(a + 22 * k), int(b + 8 * k)
-        sub = cv2.cvtColor(roi[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+    for bar in (0, BAR_GAP):
+        x0, x1 = int(left + (bar + 22) * k), int(left + (bar + 96) * k)
+        sub = cv2.cvtColor(frame[y0:y1, max(0, x0):x1], cv2.COLOR_BGR2HSV)
         mk = ((sub[..., 2] > 170) & (sub[..., 1] < 170)).astype(np.uint8)
         cs, rs = np.where(mk.any(0))[0], np.where(mk.any(1))[0]
         if len(cs) < 10 * k or not len(rs):
@@ -223,7 +228,7 @@ def skill_key(frame, name: str, thr: float = 0.8):
     Siege va siempre en el slot 1 de todas las barras: sirve de ancla para calcular el slot."""
     h, w = frame.shape[:2]
     k = w / 1920.0
-    strip = frame[int(0.86 * h):int(0.98 * h), int(0.38 * w):int(0.64 * w)]
+    strip = frame[int(0.86 * h):h, int(0.38 * w):int(0.64 * w)]
     ms, xs = _bar_match(strip, "siege_mode", k)
     if ms < 0.85:
         return None
@@ -234,39 +239,39 @@ def skill_key(frame, name: str, thr: float = 0.8):
     return None if not 1 <= slot <= 10 else str(slot % 10)
 
 
-def buff_count(frame):
-    """Cuántos buffs temporales hay activos: iconos de ~20 px que aparecen en la fila de arriba a la izquierda tras los 3
-    permanentes (que terminan a ~295 px de la barra naranja de munición, a 1920 de ancho). None si no se ve el HUD."""
-    h, w = frame.shape[:2]
-    k = w / 1920.0
-    bx = _ammo_bar_x(frame)
-    if bx is None:
-        return None
-    strip = cv2.cvtColor(frame[int(0.035 * h):int(0.061 * h), bx:int(bx + 420 * k)], cv2.COLOR_BGR2HSV)
-    cols = np.where((strip[..., 2] > 70).sum(0) >= 6 * k)[0]
-    if not len(cols):
-        return 0
-    runs, st, p = [], cols[0], cols[0]
-    for x in list(cols[1:]) + [10 ** 6]:
-        if x - p > 4 * k:
-            runs.append((st, p))
-            st = x
-        p = x
-    return sum(1 for a, b in runs if 296 * k <= a < 350 * k and 14 * k <= b - a + 1 <= 28 * k)
+BUFF_PX = 19              # lado de los iconos de buffs activos (arriba a la izquierda) a 1920 de ancho
+BUFF_TOP = 0.62           # parte superior del icono que se compara: abajo va el texto del tiempo restante
+BUFF_THR = 0.75
 
 
-def _ammo_bar_x(frame):
-    """Columna donde empieza la barra naranja de munición estándar (ancla de la fila de iconos), o None."""
+def buff_scores(frame, names) -> dict[str, float] | None:
+    """Parecido (0-1) de cada icono de skill con lo que hay en la fila de buffs activos, o None si no se ve el HUD."""
     h, w = frame.shape[:2]
     k = w / 1920.0
-    hsv = cv2.cvtColor(frame[: int(0.062 * h), : int(0.30 * w)], cv2.COLOR_BGR2HSV)
-    m = ((hsv[..., 0] < 18) | (hsv[..., 0] > 170)) & (hsv[..., 1] > 150) & (hsv[..., 2] > 150)
-    rows = np.where(m.sum(1) >= 40 * k)[0]
-    if not len(rows):
+    anchor = _ammo_anchor(frame)
+    if anchor is None:
         return None
-    cols = np.where(m[rows[0]:rows[-1] + 1].sum(0) >= 2)[0]
-    cols = cols[cols > 20 * k]
-    return int(cols[0]) if len(cols) else None
+    top = anchor[0]
+    strip = frame[max(0, int(top - 8 * k)):int(top + 24 * k), int(0.12 * w):int(0.32 * w)]
+    out = {}
+    for name in names:
+        t = _icon(name)
+        best = 0.0
+        for side in (BUFF_PX - 1, BUFF_PX, BUFF_PX + 1):
+            if t is None:
+                break
+            n = max(8, int(round(side * k)))
+            part = cv2.resize(t, (n, n), interpolation=cv2.INTER_AREA)[1:int(n * BUFF_TOP), 1:n - 1]
+            if part.shape[0] < strip.shape[0] and part.shape[1] < strip.shape[1]:
+                best = max(best, float(cv2.matchTemplate(strip, part, cv2.TM_CCOEFF_NORMED).max()))
+        out[name] = best
+    return out
+
+
+def missing_buffs(frame, names) -> list[str] | None:
+    """Los buffs de `names` que NO están activos ahora, o None si no se ve el HUD."""
+    sc = buff_scores(frame, names)
+    return None if sc is None else [n for n in names if sc[n] < BUFF_THR]
 
 
 # ---------- estado del arma estándar: icono rojo (sin munición) y barra naranja (calor) ----------
@@ -275,43 +280,24 @@ def ammo_empty(frame) -> bool:
     dígitos también; así se detecta aunque no se puedan leer."""
     h, w = frame.shape[:2]
     k = w / 1920.0
-    roi = cv2.cvtColor(frame[int(0.044 * h):int(0.062 * h), :int(0.040 * w)], cv2.COLOR_BGR2HSV)
+    anchor = _ammo_anchor(frame)
+    if anchor is None:
+        return False
+    roi = cv2.cvtColor(frame[int(anchor[1] + 4 * k):int(anchor[1] + 22 * k), :int(0.040 * w)], cv2.COLOR_BGR2HSV)
     red = ((roi[..., 0] < 6) | (roi[..., 0] > 174)) & (roi[..., 1] > 200) & (roi[..., 2] > 200)
     return int(red.sum()) >= 50 * k * k
 
 
-_HEAT_ANCHOR = None   # última columna válida de la barra de munición avanzada (siempre llena): ancla si un cuadro no se lee
-
-
 def heat_bar(frame):
     """Fracción (0-1) que queda de la barra naranja sobre la munición estándar (se vacía al recalentarse el arma),
-    o None si no se ve. La barra mide ~88 px y la de la munición avanzada (siempre llena) sirve de ancla."""
-    h, w = frame.shape[:2]
-    k = w / 1920.0
-    y0, y1 = int(0.0385 * h), int(0.0425 * h)
-    hsv = cv2.cvtColor(frame[y0:y1, : int(0.30 * w)], cv2.COLOR_BGR2HSV)
-    m = (((hsv[..., 0] < 18) | (hsv[..., 0] > 170)) & (hsv[..., 1] > 150) & (hsv[..., 2] > 150)).any(0)
-    cols = np.where(m)[0]
-    if not len(cols):
+    o None si no se ve el HUD. La barra mide ~88 px a 1920 de ancho."""
+    k = frame.shape[1] / 1920.0
+    anchor = _ammo_anchor(frame)
+    if anchor is None:
         return None
-    runs, st, p = [], cols[0], cols[0]
-    for x in list(cols[1:]) + [10 ** 6]:
-        if x - p > 6 * k:
-            runs.append((st, p))
-            st = x
-        p = x
-    global _HEAT_ANCHOR
-    big = [r for r in runs if r[1] - r[0] >= 60 * k and r[0] > 100 * k]
-    if big:
-        _HEAT_ANCHOR = big[-1][0]
-    elif _HEAT_ANCHOR is None:
-        return None
-    left = _HEAT_ANCHOR - 124 * k                                     # la barra estándar empieza 124 px antes que la avanzada
-    end = left
-    for x in range(int(left), int(left + 95 * k)):
-        if m[x]:
-            end = x
-    return float(max(0.0, min(1.0, (end - left + 1) / (88 * k))))
+    top, bottom, left = anchor
+    cols = np.where(_orange(frame[top:bottom + 1, max(0, left):int(left + 95 * k)]).any(0))[0]
+    return 0.0 if not len(cols) else float(min(1.0, (cols[-1] + 1) / (88 * k)))
 
 
 # ---------- distancia al objetivo fijado: número blanco con borde negro bajo el anillo ----------
@@ -329,14 +315,23 @@ def _dist_cells(frame, anchor):
     if y1 <= y0 or x1 <= x0:
         return []
     hsv = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
-    mk = ((hsv[..., 2] > 215) & (hsv[..., 1] < 60)).astype(np.uint8)
+    mk = ((hsv[..., 2] > 140) & (hsv[..., 1] < 60)).astype(np.uint8)
+    dark = hsv[..., 2] < 80
     n, lab, st, _ = cv2.connectedComponentsWithStats(mk)
-    blobs = [i for i in range(1, n) if 6 * k <= st[i, 3] <= 20 * k and st[i, 4] >= 8 * k * k]
+    ker = np.ones((5, 5), np.uint8)
+    blobs = []
+    for i in range(1, n):
+        if not (9 * k <= st[i, 3] <= 17 * k and st[i, 2] <= 12 * k and st[i, 4] >= 8 * k * k):
+            continue
+        one = (lab == i).astype(np.uint8)
+        ring = (cv2.dilate(one, ker) > 0) & (one == 0)
+        if dark[ring].mean() >= 0.35:                      # el contorno negro separa el texto de un fondo claro
+            blobs.append(i)
     if not blobs:
         return []
     top = int(np.median([st[i, 1] for i in blobs]))
     blobs = sorted((i for i in blobs if abs(st[i, 1] - top) <= 3 * k), key=lambda i: st[i, 0])   # una sola fila de texto
-    if not 3 <= len(blobs) <= 5:
+    if not 3 <= len(blobs) <= 4:
         return []
     r0 = min(st[i, 1] for i in blobs)
     r1 = max(st[i, 1] + st[i, 3] for i in blobs)

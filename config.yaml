@@ -56,7 +56,7 @@ controls:
     concentration: assets/skills/concentration.png             # buff: sube la probabilidad (prob)
     defense_up: assets/skills/defense_up.png                   # buff: defensa
     evasion_up: assets/skills/evasion_up.png                   # buff: evasión
-    ammo_recharge_box: assets/skills/ammo_recharge_box.png     # ítem de la barra 1 (slot 0), con contador de unidades
+    ammo_recharge_box: assets/skills/ammo_recharge_box.png     # ítem con contador de unidades (hoy: barra 2, slot 6)
   bot_skills:
     attack: siege_mode            # activa para matar
     buffs: [fire_shot, concentration]   # los únicos buffs que usa el bot
@@ -79,8 +79,12 @@ controls:
                                 #   Entre std y adv se puede matar con el arma estándar; con el rombo también la avanzada
   toggle_key: [period, numpad_dot]   # "." inicia el bot si está detenido y lo pausa si funciona (f10 se descartó: existe en el juego)
   exit_key: [plus, numpad_plus]      # "+" cierra el programa entero
+  allow_move: false                  # false = el bot nunca pulsa w/a/s/d (en un tejado o borde podría caerse)
+  turn_scan: true                    # girar con d/a a buscar enemigos cuando quedan pocos (en tierra no desplaza)
+  turn_hold_s: 0.5                   # cuánto se mantiene la tecla en cada giro (0.5 s son unos 35 grados)
+  turn_steps: 3                      # giros hacia la derecha antes de volver hacia la izquierda
   use_siege: true                    # false = solo apunta y dispara con el arma estándar (sin Siege), pero con habilidades y recarga
-  siege_chain: false                 # false = NO activar Siege solo por haber más enemigos; solo si el fijado se mueve (_watch_motion)
+  siege_chain: true                 # Siege en cadena: con más enemigos a la vista se activa y se mantiene (el juego fija el siguiente)
   siege_key: "1"                    # Siege Mode del A-GEAR (interruptor): más daño; detiene la nave; se apaga para ir al siguiente
   line_of_sight: true           # un obstáculo (árbol, relieve) entre la nave y el objetivo bloquea el daño aunque marque rango
   aggro_marker: red_arrows      # ▶▶ nombre ◀◀ en rojo sobre un enemigo = me está marcando y me atacará
@@ -117,9 +121,11 @@ gear_select:                 # pantalla "Seleccionar nave": el bot solo entra co
 
 detector:
   kind: yolo               # none | color | yolo
-  conf: 0.2                # bajo a propósito: lo dudoso (<0.4) se comprueba pasando la mira; si no se fija, se descarta
-  max_det: 10              # máximo de enemigos por cuadro (evita saturar)
-  yolo_weights: models/best.pt
+  conf: 0.3                # lo dudoso (<0.4) se comprueba pasando la mira; si no se fija, se descarta
+  max_det: 40              # máximo de enemigos por cuadro (en Isla Sandías hay muchos a la vez)
+  yolo_weights: models/sandias.pt   # Isla Sandías. Calabazas: models/best.pt con imgsz 800, conf 0.2, max_det 10
+  imgsz: 1280              # tamaño de inferencia (27 ms en la GTX 1650)
+  min_box_px: 22           # cajas con el lado mayor menor que esto (a 1920) se ignoran: están fuera de alcance
   layer_ids: [0, 2, 4, 6]    # capas de YOLO a visualizar
   color:                     # marca del enemigo por color (HSV, OpenCV: H 0-179)
     hsv_low: [0, 150, 150]
