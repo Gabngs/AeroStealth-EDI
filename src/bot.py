@@ -18,7 +18,7 @@ from .afk_guard import afk_dialog_visible
 from .capture import ScreenCapture, find_hwnd
 from .config import ROOT
 from .control import Controls, is_foreground, user32
-from .hud import (_bar_match, ammo_counts, ammo_empty, green_arrows, heat_bar, missing_buffs, red_arrows, siege_active,
+from .hud import (_bar_match, ammo_counts, damage_numbers, green_arrows, heat_bar, missing_buffs, red_arrows, siege_active,
                   skill_key, target_distance, target_hp)
 from .killswitch import Toggle
 from .metrics import Metrics
@@ -66,10 +66,13 @@ MOVE_WINDOW_S = 0.8      # ventana en la que se mide si las flechas verdes (el e
 MOVE_PX = 18             # desplazamiento en esa ventana que se toma como "el enemigo se mueve"
 DOUBT_CONF = 0.4         # por debajo: detección dudosa; la mira va a comprobarla y si no se fija en HOVER_DOUBT_S se descarta
 HOVER_DOUBT_S = 1.2
-AMMO_LOW = 0             # munición estándar igual o por debajo de esto: recargar (0 = al llegar a 00000 en rojo)
+AMMO_LOW = 0             # munición estándar (el número leído) igual o por debajo de esto: recargar
+AMMO_CONFIRM = 2         # lecturas seguidas con ese número antes de recargar (una lectura suelta puede fallar)
+RELOAD_OK = 100          # contador por encima de esto = la recarga funcionó
+MAX_RELOADS = 5          # recargas seguidas sin que suba el contador antes de detenerse (¿sin cajas?)
 MAINT_EVERY_S = 2.0      # cada cuánto se revisan munición y buffs (solo sin enemigo fijado)
 BUFF_RETRY_S = 45.0      # tras lanzar buffs no se reintenta antes de esto: las habilidades tienen tiempo de reuso
-AMMO_RETRY_S = 45.0
+AMMO_RETRY_S = 3.0       # tiempo mínimo entre dos usos de la caja de recarga
 FIRE_MAX_S = 28.0        # el arma se recalienta a los ~30 s de disparo continuo (30-35 s según el arma): parar un poco antes
 COOL_S = 15.0            # pausa para que se enfríe; sin disparar se enfría al doble de lo que se calienta (30 s de fuego = 15 s de pausa)
 BAR_SETTLE_S = 0.5       # tiempo que tarda en cambiar la barra con tab
@@ -252,7 +255,7 @@ class Bot:
         self.turn_steps = int(c.get("turn_steps", 3))
         self.turn_pos, self.turn_dir, self.turn_next = 0, 1, 0.0    # pasos girados desde el inicio y sentido (1 = d)
         self.few_t, self.oor_streak = time.time(), 0
-        self.ammo_empty, self.heat, self.hot = False, None, False
+        self.heat, self.hot = None, False
         self.fire_s, self.heat_t = 0.0, time.time()                 # segundos de fuego acumulados (calor del arma)
         self._diag_saved = False
         self.use_siege = self.cfg["controls"].get("use_siege", True)
@@ -260,6 +263,8 @@ class Bot:
         self.fresh_boxes: list = []
         self.ammo = (None, None)                # (estándar, avanzada) leídas del HUD
         self.ammo_t, self.maint_t = 0.0, 0.0
+        self.ammo_std, self.zero_hits, self.reload_tries = None, 0, 0   # última munición leída y lecturas seguidas en 0
+        self.dmg_t = 0.0                        # última vez que se vieron números de daño sobre el fijado
         self.buff_cool = self.ammo_cool = 0.0
         self.cool_until, self.heat_tries = 0.0, 0   # arma recalentada: sin disparar hasta entonces
         self.on_target_t = 0.0                  # última vez que el cursor estuvo sobre el fijado
@@ -470,7 +475,8 @@ class Bot:
         cv2.imwrite(name + ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
         with open(name + ".json", "w", encoding="utf-8") as fh:
             json.dump({"boxes": [[round(v, 2) for v in b] for b in boxes], "cursor": cur, "hp": hp, "siege": self.siege_on,
-                       "target": self.target_c, "kills": self.kills, "msg": self.msg}, fh, default=float)
+                       "target": self.target_c, "kills": self.kills, "msg": self.msg, "ammo": self.ammo,
+                       "dmg": now - self.dmg_t < 1.0}, fh, default=float)
 
     def step(self, frame, boxes, cur, hp) -> None:
         hwnd = find_hwnd(self.cfg["capture"])
@@ -499,11 +505,11 @@ class Bot:
             for _ in range(3):
                 winsound.Beep(1200, 250)
             return
-        if time.time() - self.ammo_t >= 1.0:
+        low = self.ammo_std is not None and self.ammo_std < RELOAD_OK * 3
+        if time.time() - self.ammo_t >= (0.5 if low else 1.0):       # con poca munición se mira más seguido
             self.ammo_t = time.time()
-            self.ammo = ammo_counts(frame)
-            self.ammo_empty = ammo_empty(frame)                      # icono rojo: sin munición aunque no se lean los dígitos
-        if self.ammo[0] is not None or self.ammo_empty:
+            self._read_ammo(frame)
+        if any(v is not None for v in self.ammo):                    # cualquiera de los dos contadores: el HUD está
             self.hud_t = time.time()
         if time.time() - self.hud_t > HUD_LOST_S:                    # en la ciudad o en un menú los clics mueven objetos
             self.aim.set_target(None)
@@ -513,6 +519,10 @@ class Bot:
             return
         self._sync_siege(frame, time.time())
         self._heat_tick(time.time(), frame)                          # calor del arma: la barra naranja (o el tiempo si no se lee)
+        if self._ammo_low() and not self.test_lock:                  # sin balas no hay nada más que hacer: recargar ya
+            self.m.tick(self.last_hp is not None, self.siege_on, True)
+            self.reload()
+            return
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)                 # una sola conversión para las dos búsquedas de flechas
         self.red_n = getattr(self, "red_n", 0) + 1
         if self.red_n % 3 == 1:                                      # los carteles rojos cambian despacio: 1 de cada 3 cuadros basta
@@ -533,8 +543,7 @@ class Bot:
             return
         if self._turn_search(time.time(), boxes, locked):
             return
-        if not locked:
-            self._periodic(frame)
+        self._periodic(frame)                                        # buffs y resumen: también con Siege y con algo fijado
         if locked and (time.time() >= self.release_until or on_lock):    # el cursor sobre un fijado manda: no ir a otro
             self.attack(frame, hp if hp is not None else (self.last_hp if self.last_hp is not None else 1.0), arrows, cur)
         else:                                                        # sin objetivo, o recién soltado: buscar otro
@@ -629,7 +638,7 @@ class Bot:
 
     # ---------- mantenimiento ----------
     def _periodic(self, frame) -> None:
-        """Resumen en el log y, cada 6-8 min, el vaivén de reposicionamiento (solo sin enemigo fijado)."""
+        """Resumen en el log, buffs y, cada 6-8 min, el vaivén de reposicionamiento (este, sin fijado ni Siege)."""
         now = time.time()
         if now >= self.stats_t:
             self.stats_t = now + STATS_EVERY_S
@@ -639,22 +648,15 @@ class Bot:
             self.log(f"[{mins:.1f} min] eliminados: {self.kills} ({self.kills / max(mins, 1e-6):.1f}/min), fps {self.fps:.0f}{ms}")
         if self.allow_move and now >= self.next_maneuver and self.last_hp is None and not self.siege_on:
             self.maneuver()
-        elif self.last_hp is None:
+        else:
             self.maintain(frame)
 
     def maintain(self, frame) -> None:
-        """Sin enemigo fijado: recarga munición si se acaba y vuelve a lanzar los buffs que no estén activos."""
+        """Vuelve a lanzar los buffs que no estén activos. Las habilidades funcionan con Siege activo (tab cambia de barra)."""
         now = time.time()
-        if now < self.maint_t or self.siege_on or now < self.siege_hold:
+        if now < self.maint_t or now < self.siege_hold:
             return
         self.maint_t = now + MAINT_EVERY_S
-        if self._ammo_low() and now >= self.ammo_cool:
-            self.ammo_cool = now + AMMO_RETRY_S
-            self.log(f"Munición estándar en {self.ammo[0]}: uso la caja de recarga.")
-            self.m.count("reloads")
-            self.m.event("reload", ammo=self.ammo[0], empty=self.ammo_empty)
-            self.cast([("ammo_recharge_box", 0.45)])
-            return
         names = (self.cfg["controls"].get("bot_skills") or {}).get("buffs") or ["fire_shot", "concentration"]
         miss = missing_buffs(frame, names)
         if miss and now >= self.buff_cool:
@@ -664,9 +666,44 @@ class Bot:
             self.m.event("buffs", missing=miss)
             self.cast([(n, 0.6) for n in miss])                       # en reuso el icono sale oscuro: 0.6-0.7
 
-    def _ammo_low(self) -> bool:
+    def _read_ammo(self, frame) -> None:
+        self.ammo = ammo_counts(frame)
         std = self.ammo[0]
-        return self.ammo_empty or (std is not None and std <= AMMO_LOW)
+        if std is None:                                              # lectura fallida: ni confirma ni desmiente
+            return
+        self.ammo_std = std
+        self.zero_hits = self.zero_hits + 1 if std <= AMMO_LOW else 0
+        if std > RELOAD_OK:
+            self.reload_tries = 0
+
+    def _ammo_low(self) -> bool:
+        return self.zero_hits >= AMMO_CONFIRM
+
+    def reload(self) -> None:
+        """Usa la caja de recarga en el acto, con o sin Siege y con o sin enemigo fijado. Si el contador no sube, las
+        siguientes lecturas vuelven a confirmar el 0 y se reintenta; tras MAX_RELOADS seguidas se detiene y avisa."""
+        now = time.time()
+        self.aim.set_target(None)
+        self.ctl.button_up("left")
+        self.hp_t = self.progress_t = self.crowd_t = now             # no es un objetivo que no se deja matar
+        if now < self.ammo_cool:
+            self.say("recarga", f"Munición en {self.ammo_std}: esperando a que suba el contador.", 2.0)
+            return
+        if self.reload_tries >= MAX_RELOADS:
+            self.toggle.running = False
+            self.msg = "La recarga no funciona: ¿sin cajas?"
+            self.log(f"La recarga no sube el contador tras {MAX_RELOADS} intentos: me detengo. ¿Quedan cajas de recarga?")
+            for _ in range(3):
+                winsound.Beep(900, 250)
+            return
+        self.reload_tries += 1
+        self.msg = "Recargando…"
+        self.log(f"Munición estándar en {self.ammo_std}: uso la caja de recarga (intento {self.reload_tries}).")
+        self.m.count("reloads")
+        self.m.event("reload", ammo=self.ammo_std, siege=self.siege_on, tries=self.reload_tries)
+        self.cast([("ammo_recharge_box", 0.45)])
+        self.ammo_cool = time.time() + AMMO_RETRY_S
+        self.zero_hits, self.ammo_std, self.ammo_t = 0, None, time.time() + 0.5   # releer con el contador ya al día
 
     def cast(self, skills) -> None:
         """Busca cada habilidad por su icono recorriendo las 3 barras con tab y pulsa su tecla (el slot sale de la posición)."""
@@ -700,6 +737,7 @@ class Bot:
                 time.sleep(BAR_SETTLE_S)
             else:
                 self.log(f"No encontré {name} en ninguna barra (¿en reuso?): lo intento más tarde.")
+        self.hp_t = self.progress_t = self.crowd_t = time.time()     # el tiempo cambiando de barra no es "sin daño"
 
     def _ticks(self, key: str, n: int) -> bool:
         for _ in range(n):
@@ -783,12 +821,15 @@ class Bot:
             self.hp_t = now
             self.say("calor", "Arma recalentada: espero a que se enfríe.", 2.0)
             return
+        anchor = arrows if arrows is not None else (cur if self.siege_on else None)    # en Siege la mira está en el fijado
+        if damage_numbers(frame, anchor):                            # la mejor señal de que le está pegando
+            self.dmg_t = self.hp_t = self.progress_t = now
+            self.stuck = self.fails = self.heat_tries = self.recoveries = self.oor_streak = 0
         dist = self._lock_distance(frame, arrows, now)
-        if arrows is not None and (self.far_reads >= 2 or now < self.oor_until):    # dos lecturas: un texto encima engaña a una
+        hitting = now - self.dmg_t < 1.0
+        if arrows is not None and not hitting and (self.far_reads >= 2 or now < self.oor_until):    # dos lecturas: un texto encima engaña a una
             self._out_of_range(frame, dist, arrows, now)                    # fuera del rango del arma estándar: no disparar, soltar e ir a otro
             return
-        if self._ammo_low():                                         # sin munición: no esperar 3 s para soltar y recargar
-            self.hp_t = 0.0
         on_target = arrows is not None and cur is not None and math.hypot(arrows[0] - cur[0], arrows[1] - cur[1]) < ON_TARGET_PX
         if self.siege_on:                                            # Siege: la mira queda atada al fijado; se sigue disparando y el
             self.aim.set_target(None)                                # mouse se va empujando hacia el siguiente enemigo (se libera al morir)
@@ -962,10 +1003,9 @@ class Bot:
         self.ctl.button_up("left")
         if not self.toggle.running:
             return
-        std = self.ammo[0]
-        ammo_low = self._ammo_low()
+        std = self.ammo_std
         hot_bar = self.heat < 0.25 if self.heat is not None else self.fire_s >= FIRE_MAX_S * 0.8
-        if not ammo_low and hot_bar and self.heat_tries < MAX_HEAT:  # casi recalentada: soltar el clic y esperar
+        if hot_bar and self.heat_tries < MAX_HEAT:  # casi recalentada: soltar el clic y esperar
             self.heat_tries += 1
             self.cool_until = time.time() + COOL_S
             self.log(f"Sin daño con munición ({std}) y {self.fire_s:.0f} s de fuego seguido: suelto el clic {COOL_S:.0f} s.")
@@ -973,12 +1013,8 @@ class Bot:
         self.stuck += 1
         self.choice_c = None                                         # el objetivo se suelta: la histéresis empieza de cero
         self.m.count("unsticks")
-        self.m.event("unstick", ammo_low=ammo_low, ammo=std, siege=self.siege_on, dist=self.lock_dist)
-        if ammo_low:
-            self.ammo_cool = 0.0                                     # recargar en cuanto no haya enemigo fijado
-            self.log("Sin munición estándar: suelto el objetivo para recargar.")
-        else:
-            self.fails += 1
+        self.m.event("unstick", ammo=std, siege=self.siege_on, dist=self.lock_dist)
+        self.fails += 1
         self.log(f"Fijado sin daño en {NO_DAMAGE_S:.0f} s: suelto con shift y busco otro objetivo.")
         # con Siege activo shift no suelta la mira: se apaga Siege, se suelta y la cadena lo vuelve a activar
         if self.siege_on:
@@ -989,7 +1025,7 @@ class Bot:
         self.release_until = time.time() + 1.5
         if self.target_c is not None:
             self.avoid = (self.target_c, time.time() + AVOID_S)      # que no vuelva a elegir ese mismo enseguida
-        if self.fails >= MAX_FAILS and not ammo_low and (std or 0) > 100 and self.recoveries < MAX_RECOVERIES:
+        if self.fails >= MAX_FAILS and (std is None or std > AMMO_LOW) and self.recoveries < MAX_RECOVERIES:
             self.recoveries += 1                                     # hay munición: obstáculos, no falta de balas
             self.fails = self.stuck = 0
             self.avoid = None

@@ -10,9 +10,13 @@ CTRL = Path(__file__).resolve().parent.parent / "logs" / "control"
 
 def read_state() -> dict | None:
     """Estado de la consola, o None si no está abierta (no actualiza su estado desde hace más de 3 s)."""
-    try:
-        s = json.loads((CTRL / "estado.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    for _ in range(5):
+        try:
+            s = json.loads((CTRL / "estado.json").read_text(encoding="utf-8"))
+            break
+        except (OSError, ValueError):
+            time.sleep(0.05)              # la consola lo reescribe cada 0,4 s: una lectura puede pillarlo a medias
+    else:
         return None
     return None if s.get("cerrada") or time.time() - s["t"] > 3 else s
 

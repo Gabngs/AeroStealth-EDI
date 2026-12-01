@@ -2,7 +2,7 @@
 
     .\\bot iniciar          el bot juega sin límite de tiempo (empieza a los 15 s)
     .\\bot iniciar 60       el bot juega 60 minutos
-    .\\bot parar            lo detiene y termina la sesión
+    .\\bot parar            lo detiene, termina la sesión y cancela un apagado pendiente
     .\\bot grabar 180       graba 180 s mientras juegas tú (para entrenar)
     .\\bot estado           qué está en marcha
     .\\bot salir            cierra todo, incluida la consola de administrador
@@ -92,6 +92,8 @@ def main() -> None:
         print(f"Grabo {number or '180'} s mientras juegas. Pitido agudo = empieza, dos graves = terminó.")
     elif cmd == "parar":
         stop()
+        if subprocess.run(["shutdown", "/a"], capture_output=True).returncode == 0:
+            print("Apagado de la PC cancelado.")
         print("Detenido.")
     elif cmd == "salir":
         stop()

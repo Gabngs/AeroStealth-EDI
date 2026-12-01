@@ -127,6 +127,7 @@ def _ammo_anchor(frame):
     h, w = frame.shape[:2]
     k = w / 1920.0
     m = _orange(frame[: int(0.062 * h), : int(BARS_END * k)])      # sin llegar a los iconos de buffs (algunos son naranjas)
+    m[:, : int(28 * k)] = False            # icono de balas: con poca munición se pone rojo y descolocaba el comienzo de la barra
     rows = np.where(m.sum(1) >= 12 * k)[0]
     for group in np.split(rows, np.where(np.diff(rows) > 2)[0] + 1):
         if not 2 <= len(group) <= 7 * k:                   # la barra es fina; el círculo de vida (mismo color) no
@@ -142,61 +143,82 @@ def _ammo_anchor(frame):
     return None
 
 
+# (brillo mínimo, saturación máxima) que se prueban en orden: con fondos claros detrás del HUD hay que exigir más
+DIGIT_THR = ((170, 170), (200, 130), (225, 110), (240, 90))
+
+
+def _digit_cells(hsv, k: float):
+    """Los 5 dígitos de un contador (recortes binarios normalizados) o None. Cada dígito es una mancha clara separada del
+    fondo por su contorno oscuro: se eligen por tamaño y por estar en la misma fila, así el fondo claro no estorba."""
+    for v_min, s_max in DIGIT_THR:
+        mk = ((hsv[..., 2] > v_min) & (hsv[..., 1] < s_max)).astype(np.uint8)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(mk)
+        blobs = [i for i in range(1, n) if 8 * k <= st[i, 3] <= 15 * k and st[i, 2] <= 14 * k and st[i, 4] >= 6 * k * k]
+        if len(blobs) < 5:
+            continue
+        top = float(np.median([st[i, 1] for i in blobs]))
+        blobs = sorted((i for i in blobs if abs(st[i, 1] - top) <= 2 * k), key=lambda i: st[i, 0])
+        if len(blobs) != 5:
+            continue
+        r0 = min(st[i, 1] for i in blobs)
+        r1 = max(st[i, 1] + st[i, 3] for i in blobs)
+        cells = []
+        for i in blobs:
+            x, bw = st[i, 0], st[i, 2]
+            crop = (lab[r0:r1, x:x + bw] == i).astype(np.float32)      # alto común de la fila: la forma no cambia
+            cells.append(cv2.resize(crop, CELL, interpolation=cv2.INTER_AREA))
+        return cells
+    return None
+
+
 def _ammo_cells(frame):
-    """[(celdas_std, celdas_avanzada)]: cada una son 5 recortes binarios normalizados de dígitos; None si no se ve el HUD."""
-    h, w = frame.shape[:2]
-    k = w / 1920.0
+    """[celdas_std, celdas_avanzada]: cada una son 5 recortes de dígitos o None si no se pudo separar; None sin HUD."""
+    k = frame.shape[1] / 1920.0
     anchor = _ammo_anchor(frame)
     if anchor is None:
         return None
     _, bottom, left = anchor
-    y0, y1 = int(bottom + 6 * k), int(bottom + 22 * k)
+    y0, y1 = int(bottom + 4 * k), int(bottom + 24 * k)
     out = []
     for bar in (0, BAR_GAP):
-        x0, x1 = int(left + (bar + 22) * k), int(left + (bar + 96) * k)
-        sub = cv2.cvtColor(frame[y0:y1, max(0, x0):x1], cv2.COLOR_BGR2HSV)
-        mk = ((sub[..., 2] > 170) & (sub[..., 1] < 170)).astype(np.uint8)
-        cs, rs = np.where(mk.any(0))[0], np.where(mk.any(1))[0]
-        if len(cs) < 10 * k or not len(rs):
-            return None
-        n, lab, st, _ = cv2.connectedComponentsWithStats(mk)           # cada dígito es una mancha; se ordenan de izquierda a derecha
-        blobs = sorted((i for i in range(1, n) if st[i, 4] >= 6 * k * k), key=lambda i: st[i, 0])
-        if len(blobs) != 5:
-            return None
-        cells = []
-        for i in blobs:
-            x, y, bw, bh = st[i, :4]
-            crop = (lab[rs[0]:rs[-1] + 1, x:x + bw] == i).astype(np.float32)      # alto común de la fila: la forma no cambia
-            cells.append(cv2.resize(crop, CELL, interpolation=cv2.INTER_AREA))
-        out.append(cells)
+        x0, x1 = int(left + (bar + 20) * k), int(left + (bar + 98) * k)
+        out.append(_digit_cells(cv2.cvtColor(frame[y0:y1, max(0, x0):x1], cv2.COLOR_BGR2HSV), k))
     return out
 
 
 def _load_digits():
+    """(muestras, dígito de cada una): las reales de assets/digit_samples.npz más las plantillas de assets/digits.npz."""
     global _DIGITS
     if _DIGITS is None:
         from .config import ROOT
+        cells, names = [], []
         p = ROOT / "assets" / "digits.npz"
-        _DIGITS = dict(np.load(p)) if p.exists() else {}
+        if p.exists():
+            for name, t in np.load(p).items():
+                cells.append(t)
+                names.append(name)
+        p = ROOT / "assets" / "digit_samples.npz"
+        if p.exists():
+            data = np.load(p)
+            cells += list(data["x"].astype(np.float32) / 255)
+            names += [str(d) for d in data["y"]]
+        _DIGITS = (np.stack([c.ravel() for c in cells]), names) if cells else (None, [])
     return _DIGITS
 
 
 def ammo_counts(frame):
     """(munición estándar, munición avanzada) leídas de la pantalla; cada una es un int o None si no se pudo leer."""
-    cells, lib = _ammo_cells(frame), _load_digits()
-    if cells is None or not lib:
+    cells, (lib, names) = _ammo_cells(frame), _load_digits()
+    if cells is None or lib is None:
         return None, None
     vals = []
     for five in cells:
         digits = []
-        for c in five:
-            d, best = None, 1e9
-            for name, t in lib.items():
-                e = float(np.abs(c - t).mean())
-                if e < best:
-                    d, best = name, e
-            digits.append(d if best < 0.25 else None)
-        vals.append(int("".join(digits)) if None not in digits else None)
+        for c in five or []:
+            err = np.abs(lib - c.ravel()).mean(1)                      # la muestra más parecida decide el dígito
+            i = int(err.argmin())
+            digits.append(names[i] if err[i] < 0.25 else None)
+        vals.append(int("".join(digits)) if digits and None not in digits else None)
     return vals[0], vals[1]
 
 
@@ -274,20 +296,34 @@ def missing_buffs(frame, names) -> list[str] | None:
     return None if sc is None else [n for n in names if sc[n] < BUFF_THR]
 
 
-# ---------- estado del arma estándar: icono rojo (sin munición) y barra naranja (calor) ----------
-def ammo_empty(frame) -> bool:
-    """Sin munición estándar: el icono de balas de la izquierda del contador se pone rojo (normalmente es azul) y los
-    dígitos también; así se detecta aunque no se puedan leer."""
-    h, w = frame.shape[:2]
-    k = w / 1920.0
-    anchor = _ammo_anchor(frame)
+# ---------- números de daño: dígitos naranjas que suben sobre el objetivo cada vez que un disparo le hace daño ----------
+def damage_numbers(frame, anchor) -> bool:
+    """True si encima del objetivo en `anchor` (centro de las flechas verdes o la mira) hay números de daño: al menos 3
+    dígitos naranjas de unos 18x21 px (a 1920) en fila. Es la señal más directa de que se le está pegando."""
     if anchor is None:
         return False
-    roi = cv2.cvtColor(frame[int(anchor[1] + 4 * k):int(anchor[1] + 22 * k), :int(0.040 * w)], cv2.COLOR_BGR2HSV)
-    red = ((roi[..., 0] < 6) | (roi[..., 0] > 174)) & (roi[..., 1] > 200) & (roi[..., 2] > 200)
-    return int(red.sum()) >= 50 * k * k
+    h, w = frame.shape[:2]
+    k = w / 1920.0
+    x, y = anchor
+    x0, x1 = max(0, int(x - 90 * k)), min(w, int(x + 130 * k))
+    y0, y1 = max(int(0.085 * h), int(y - 270 * k)), max(0, int(y - 102 * k))     # sin la barra de vida ni "HEAVY"
+    if y1 - y0 < 20 * k or x1 - x0 < 60 * k:
+        return False
+    m = cv2.inRange(cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2HSV), (15, 100, 170), (27, 215, 255))
+    n, _, st, _ = cv2.connectedComponentsWithStats(m)
+    digits = [(st[i, 0], st[i, 1] + st[i, 3]) for i in range(1, n)
+              if 17 * k <= st[i, 3] <= 30 * k and 6 * k <= st[i, 2] <= 24 * k and st[i, 4] >= 60 * k * k]
+    for _, base in digits:
+        row = sorted(px for px, pb in digits if abs(pb - base) <= 4 * k)
+        run = 1
+        for a, b in zip(row, row[1:]):
+            run = run + 1 if 22 * k <= b - a <= 46 * k else 1
+            if run >= 3:
+                return True
+    return False
 
 
+# ---------- calor del arma estándar: barra naranja ----------
 def heat_bar(frame):
     """Fracción (0-1) que queda de la barra naranja sobre la munición estándar (se vacía al recalentarse el arma),
     o None si no se ve el HUD. La barra mide ~88 px a 1920 de ancho."""

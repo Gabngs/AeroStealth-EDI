@@ -3,9 +3,13 @@ Uso: py scripts/sesion.py [minutos=60, 0 = sin límite] [espera=15]
 
 Encadena arranques de 30 minutos como máximo, guarda cada registro y al final resume las muertes por minuto.
 Vigila el registro: si sale la verificación anti-AFK suena una alarma hasta que TÚ la resuelvas (o 10 min) y la sesión
-termina; si el bot se detiene solo, avisa y termina. Para cortar antes: `.\\bot parar`."""
+termina; si el bot se detiene solo, avisa y termina. Para cortar antes: `.\\bot parar`.
+
+Apagado automático: si el juego se cierra solo (caída, desconexión, expulsión) sin que hayas parado la sesión, apaga
+la PC con una cuenta atrás de APAGAR_S segundos. Se cancela con `.\\bot parar` (o `shutdown /a`)."""
 import json
 import shutil
+import subprocess
 import sys
 import time
 import winsound
@@ -19,6 +23,37 @@ from orden import CTRL, read_state  # noqa: E402
 
 LOG = ROOT / "logs" / "bot.log"
 MAX_S = 1800                      # la consola no admite órdenes más largas
+APAGAR_S = 120                    # cuenta atrás del apagado si el juego se cierra solo
+GAME = "engine"                   # nombre del .exe del juego (config.yaml: capture.process_name)
+try:
+    from src.config import load_config
+    GAME = str(load_config()["capture"].get("process_name") or GAME).lower().removesuffix(".exe")
+except Exception:  # noqa: BLE001
+    pass
+
+
+def game_alive() -> bool:
+    """¿Sigue abierto el proceso del juego? (la lista de procesos se lee aunque el juego vaya elevado)."""
+    import psutil
+    return any(GAME in (p.info["name"] or "").lower() for p in psutil.process_iter(["name"]))
+
+
+def game_gone() -> bool:
+    """Confirma el cierre: 4 lecturas seguidas sin juego (~10 s), para no apagar por un parpadeo."""
+    for _ in range(4):
+        if game_alive():
+            return False
+        time.sleep(2.5)
+    return True
+
+
+def shutdown_pc() -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] EL JUEGO SE CERRÓ y no paraste la sesión: la PC se apaga en {APAGAR_S} s. "
+          "Para cancelarlo: .\\bot parar  (o: shutdown /a)", flush=True)
+    for _ in range(3):
+        winsound.Beep(600, 500)
+    subprocess.run(["shutdown", "/s", "/t", str(APAGAR_S), "/c",
+                    f"AeroStealth: el juego se cerró. La PC se apaga en {APAGAR_S} s. Cancelar: .\\bot parar o shutdown /a"])
 
 
 def send(order: str) -> None:
@@ -44,7 +79,7 @@ def alarm_until_solved() -> None:
 
 
 def segment(secs: int) -> str:
-    """Un arranque del bot. Devuelve 'ok', 'afk', 'detenido', 'consola' o 'fallo'."""
+    """Un arranque del bot. Devuelve 'ok', 'afk', 'detenido', 'consola', 'juego' (se cerró el juego) o 'fallo'."""
     LOG.unlink(missing_ok=True)
     send(f"bot {secs}")
     t0, started = time.time(), False
@@ -53,6 +88,9 @@ def segment(secs: int) -> str:
         state = read_state()
         if state is None:
             return "consola"
+        if not game_alive() and game_gone():
+            send("parar")
+            return "juego"
         text = LOG.read_text(encoding="utf-8", errors="replace") if LOG.exists() else ""
         if "VERIFICACIÓN ANTI-AFK en pantalla" in text:
             print("VERIFICACIÓN ANTI-AFK: resuélvela tú.", flush=True)
@@ -97,6 +135,10 @@ def main() -> None:
     winsound.Beep(1400, 300)
     since, left, part = time.time(), int(minutes * 60) if minutes > 0 else 10 ** 9, 0    # 0 = sin límite
     stamp = time.strftime("%Y%m%d_%H%M%S")
+    armed = game_alive()              # solo vigila si el juego estaba abierto al empezar
+    print("Apagado automático si el juego se cierra: " + ("ACTIVO." if armed else "no (el juego no está abierto)."),
+          flush=True)
+    result = None
     try:
         while left >= 30:
             part += 1
@@ -113,8 +155,11 @@ def main() -> None:
     except KeyboardInterrupt:
         send("parar")
         print("Cortada por ti.")
+        result = "cortada"
     winsound.Beep(700, 400)
     summary(since)
+    if armed and result not in ("cortada", "cerrado", "pausado") and (result == "juego" or game_gone()):
+        shutdown_pc()
 
 
 if __name__ == "__main__":

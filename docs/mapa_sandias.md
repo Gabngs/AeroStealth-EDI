@@ -48,9 +48,17 @@ En la prueba 6 el ritmo bajó de 34 a 27 muertes/min entre el primer y el segund
 la cámara se desvía poco a poco. Después se subió el umbral del reinicio a menos de 4 enemigos durante 3 s (con
 Siege activo 8 s o más). **Ese umbral no está probado.**
 
-Munición por muerte: usuario 22,6; bot 25-29 en las pruebas 3 y 4 (las muertes contadas son reales). Por debajo de
-100 balas los dígitos se ponen rojos y se leen mal; la recarga la dispara el icono rojo (`ammo_empty`).
+Munición por muerte: usuario 22,6; bot 25-29 en las pruebas 3 y 4 (las muertes contadas son reales).
 Los resultados de cada prueba salen de `logs/etapas/<fecha>/stage_summary.jsonl`.
+
+## Munición y daño (2026-11-29)
+- La recarga la decide el **número**: dos lecturas seguidas en 0. Por debajo de 100 el icono y los dígitos parpadean en
+  rojo, así que el color no se usa. La caja se usa con Siege activo y con objetivo fijado; tras 5 intentos sin que suba
+  el contador, el bot se detiene.
+- Los dígitos se comparan con muestras reales (`assets/digit_samples.npz`): en 645 cuadros guardados se lee el 98 %.
+- **Números de daño** (3 dígitos naranjas sobre el fijado, `hud.damage_numbers`): mientras salen, no hay reclic, no se
+  suelta el objetivo ni se trata como fuera de alcance.
+- Los buffs se lanzan también con Siege activo (tab cambia de barra).
 
 ## HUD en pantalla completa
 Lectores anclados a la barra naranja de munición (sirven en ventana y pantalla completa). Siege activo se lee de su

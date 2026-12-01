@@ -14,7 +14,7 @@ for arg in sys.argv[1:]:
     path, *vals = arg.rsplit(":", 2)
     frame = cv2.imread(path)
     cells = _ammo_cells(frame)
-    if cells is None:
+    if cells is None or None in cells:
         sys.exit(f"{path}: no encuentro los contadores")
     for five, val in zip(cells, vals):
         for c, ch in zip(five, val):
