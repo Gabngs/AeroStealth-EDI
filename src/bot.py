@@ -13,6 +13,7 @@ import winsound
 from ctypes import wintypes
 
 import cv2
+import numpy as np
 
 from .afk_guard import afk_dialog_visible
 from .capture import ScreenCapture, find_hwnd
@@ -102,6 +103,13 @@ STATS_EVERY_S = 60.0     # resumen en el log (sesiones largas)
 SWITCH_RATIO = 0.7       # histéresis (plan 1a): solo se cambia de objetivo si el nuevo está a < esta fracción de la distancia del actual al cursor
 MIN_DWELL_S = 0.6        # y no antes de este tiempo desde la última elección
 SAME_TARGET_PX = 150     # una caja a menos de esto del objetivo elegido es "el mismo"
+K_MIN_SAMPLES = 4        # lecturas reales de distancia (con su caja) antes de fiarse de la estimación por tamaño
+K_WINDOW = 40            # lecturas recientes que se guardan por modo de cámara (con y sin Siege)
+REACH_MARGIN = 1.2       # un enemigo cuya distancia estimada pasa de rango x esto se da por inalcanzable
+TIER_RATIO = 0.7         # prioridad por tamaño: solo compiten los de al menos esta fracción del lado de la caja más grande (la más cercana)
+LOST_VIEW_S = 20.0       # sin ver ningún enemigo ni matar durante esto (p. ej. te chocaron y miras al piso): reiniciar la cámara
+LOST_VIEW_COOLDOWN_S = 45.0
+FAR_TURN_S = 1.5         # todos los visibles inalcanzables durante esto: girar a buscar otros
 
 # Parámetros ajustables desde config.yaml -> tuning: (nombre: (mín, máx)); los valores fuera de rango se recortan.
 # Teclas, anti-AFK, killswitch y límites de seguridad (MAX_FAILS, calor) NO están aquí a propósito.
@@ -279,6 +287,9 @@ class Bot:
         self.choice_c, self.choice_t = None, 0.0   # objetivo elegido por _choose (histéresis, plan 1a)
         self.lock_dist, self.dist_t, self.oor_until = None, 0.0, 0.0   # distancia al fijado (número bajo el anillo)
         self.dist_crops = 0
+        self.dist_k = {False: [], True: []}     # lecturas de distancia x lado mayor de la caja (cte. de la escala), por Siege
+        self.seen_t, self.lost_next = time.time(), 0.0   # último momento con enemigos a la vista / cooldown del reinicio de cámara
+        self.far_since = None                   # desde cuándo todos los enemigos visibles se estiman fuera de alcance
         self.range_std = float((self.cfg["controls"].get("radar", {}).get("gear_A", {}) or {}).get("lock_range_std", 1350))
 
     def shutdown(self) -> None:
@@ -533,7 +544,9 @@ class Bot:
         locked = seen or (self.last_hp is not None and self.none_ticks < LOST_TICKS)   # un parpadeo no cuenta como "murió"
         on_lock = arrows is not None and cur is not None and math.hypot(arrows[0] - cur[0], arrows[1] - cur[1]) < ON_TARGET_PX
         self.m.tick(locked, self.siege_on, self._ammo_low())
-        if not self.test_lock and self._drift_check(time.time(), boxes):
+        if boxes or locked:
+            self.seen_t = time.time()
+        if not self.test_lock and (self._drift_check(time.time(), boxes) or self._lost_view(time.time(), locked)):
             return
         if self.test_lock:                                           # modo prueba de fijado: sin disparar ni Siege ni mantenimiento
             if locked and time.time() >= self.release_until:
@@ -594,12 +607,33 @@ class Bot:
         self.siege_hold = time.time() + SIEGE_SETTLE_S
         return True
 
+    def _lost_view(self, now: float, locked: bool) -> bool:
+        """Si te chocan la nave se desplaza y la cámara puede quedar mirando al piso o al cielo: sin ver enemigos ni matar
+        durante LOST_VIEW_S, Siege on/off devuelve la cámara detrás del personaje y se vuelve a empezar a girar."""
+        if locked or not self.use_siege or now - self.seen_t < LOST_VIEW_S or now < self.lost_next or now < self.siege_hold:
+            return False
+        self.lost_next = now + LOST_VIEW_COOLDOWN_S
+        self.aim.set_target(None)
+        self.ctl.button_up("left")
+        self.log(f"{LOST_VIEW_S:.0f} s sin ver enemigos (¿me chocaron y miro al piso?): reinicio la cámara con Siege on/off.")
+        self.m.count("lost_view")
+        self.m.event("lost_view")
+        if not self.siege_on:
+            self.siege(True)
+            time.sleep(0.9)
+        self.siege(False)
+        time.sleep(0.9)
+        self.siege_hold = time.time() + SIEGE_SETTLE_S
+        self.known, self.tracks, self.arrow_hist = [], [], []
+        self.seen_t = time.time() - LOST_VIEW_S / 2          # si sigue sin verse nada, reintenta pronto (con cooldown)
+        return True
+
     def _turn_search(self, now: float, boxes: list, locked: bool) -> bool:
         """Zona limpia (pocos enemigos o todos fuera de alcance): girar la nave a buscar más. Va hacia la derecha (d) hasta
         turn_steps pasos y vuelve a la izquierda (a) hasta el punto de partida, así no se aleja de la zona. En tierra a/d
         solo giran, no desplazan. Siege detiene la nave: antes se quita. Devuelve True si ha usado este ciclo."""
-        far = self.oor_streak >= TURN_OUT_OF_RANGE
-        if not self.turn_scan or (not far and (locked or len(boxes) >= TURN_MIN_BOXES)):
+        far = self.oor_streak >= TURN_OUT_OF_RANGE or bool(boxes and self.far_since and now - self.far_since >= FAR_TURN_S)
+        if not self.turn_scan or (not far and (locked or len(self._reachable(boxes)) >= TURN_MIN_BOXES)):
             self.few_t = now
             return False
         if now < self.turn_next or now < self.siege_hold or (not far and now - self.few_t < TURN_AFTER_S):
@@ -630,6 +664,7 @@ class Bot:
         self.m.event("turn", key=key, pos=self.turn_pos, why=why)
         done = time.time()
         self.turn_next, self.few_t, self.oor_streak = done + TURN_COOLDOWN_S, done, 0
+        self.far_since = None
         self.siege_hold = done + SIEGE_SETTLE_S
         self.known, self.tracks, self.dead, self.arrow_hist = [], [], [], []      # otra vista: aprender de nuevo
         self.avoid = self.choice_c = self.target_c = self.last_hp = None
@@ -701,7 +736,7 @@ class Bot:
         self.log(f"Munición estándar en {self.ammo_std}: uso la caja de recarga (intento {self.reload_tries}).")
         self.m.count("reloads")
         self.m.event("reload", ammo=self.ammo_std, siege=self.siege_on, tries=self.reload_tries)
-        self.cast([("ammo_recharge_box", 0.45)])
+        self.cast([("ammo_recharge_box", 0.7)])      # con el contador enmascarado, el icono real da ~0.9 y otro slot ~0.2
         self.ammo_cool = time.time() + AMMO_RETRY_S
         self.zero_hits, self.ammo_std, self.ammo_t = 0, None, time.time() + 0.5   # releer con el contador ya al día
 
@@ -904,7 +939,38 @@ class Bot:
                 cv2.imwrite(str(out / f"{time.strftime('%H%M%S')}_{x}_{y}.png"), frame[y + int(40 * h / 1080):y + int(110 * h / 1080), max(0, x - 80):x + 80])
             self.lock_dist = d
             self.far_reads = self.far_reads + 1 if d is not None and d > self.range_std else 0
+            self._learn_scale(d, arrows)
         return self.lock_dist
+
+    def _learn_scale(self, dist, arrows) -> None:
+        """Cada lectura real de distancia con su caja da una constante K = distancia x lado de la caja (el tamaño en pantalla
+        es inversamente proporcional a la distancia). Con ella se estima la distancia de los enemigos que aún no se fijan."""
+        if dist is None or arrows is None or not self.fresh_boxes:
+            return
+        b = min(self.fresh_boxes, key=lambda c: math.hypot((c[0] + c[2]) / 2 - arrows[0], (c[1] + c[3]) / 2 - arrows[1]))
+        if math.hypot((b[0] + b[2]) / 2 - arrows[0], (b[1] + b[3]) / 2 - arrows[1]) > 70:
+            return
+        side = max(b[2] - b[0], b[3] - b[1])
+        if side >= self.min_box and dist > 0:
+            ks = self.dist_k[self.siege_on]
+            ks.append(dist * side)
+            del ks[:-K_WINDOW]
+
+    def _scale(self):
+        ks = self.dist_k[self.siege_on]
+        return float(np.median(ks)) if len(ks) >= K_MIN_SAMPLES else None
+
+    def est_dist(self, b):
+        """Distancia estimada a una caja por su tamaño, o None si aún no hay calibración."""
+        k = self._scale()
+        return None if k is None else k / max(b[2] - b[0], b[3] - b[1], 1.0)
+
+    def _reachable(self, boxes: list) -> list:
+        """Cajas que se estima dentro del rango del arma estándar. Sin calibración, todas (se comprueba al fijar)."""
+        if self._scale() is None:
+            return boxes
+        lim = self.range_std * REACH_MARGIN
+        return [b for b in boxes if b[4] == AGGRO_CONF or self.est_dist(b) <= lim]
 
     def _out_of_range(self, frame, dist, arrows, now: float) -> None:
         """El fijado está más lejos que lock_range_std: disparar no hace daño. Suelta con shift (una vez por segundo) y
@@ -952,7 +1018,7 @@ class Bot:
         now = time.time()
         if not cands or cur is None:
             return False
-        b = min(cands, key=lambda c: math.hypot((c[0] + c[2]) / 2 - cur[0], (c[1] + c[3]) / 2 - cur[1]))
+        b = min(self._closest_tier(cands), key=lambda c: math.hypot((c[0] + c[2]) / 2 - cur[0], (c[1] + c[3]) / 2 - cur[1]))
         tx, ty = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         dist = math.hypot(tx - cur[0], ty - cur[1])
         if dist >= LOCK_PX and now - self.nudge_t >= NUDGE_EVERY_S:
@@ -1065,6 +1131,13 @@ class Bot:
                 boxes = boxes + [(kx - 40, ky - 55, kx + 40, ky + 55, 0.5)]
         boxes = [b for b in boxes if all(math.hypot((b[0] + b[2]) / 2 - d[0][0], (b[1] + b[3]) / 2 - d[0][1]) > 70 for d in self.dead)]
         boxes = self._with_aggro(boxes)                              # los que me marcan (flechas rojas) entran aunque el modelo no los vea
+        near = self._reachable(boxes)
+        if boxes and not near:                                       # hay enemigos pero todos lejos: no perseguirlos, buscar otros
+            self.far_since = self.far_since or now
+            self.say("lejos", f"{len(boxes)} enemigos a la vista, todos fuera de alcance (rango {self.range_std:.0f}).", 3)
+        else:
+            self.far_since = None
+        boxes = near
         if self.siege_on:                                            # Siege en cadena: sin soltarlo entre enemigos, pero sin quedarse girando
             self.transit_t = self.transit_t or now
             boxes = [b for b in boxes if b in self.fresh_boxes or b[4] == AGGRO_CONF]        # solo lo visto ahora: la cámara se mueve
@@ -1080,6 +1153,9 @@ class Bot:
             return
         if not boxes:
             self.target_c = None
+            if self.far_since:                                       # todos lejos: no barrer la mira (fijaría lejanos); gira _turn_search
+                self.aim.set_target(None)
+                return
             self.scan(frame)
             return
         self.empty_since = None
@@ -1138,6 +1214,15 @@ class Bot:
             out.append((ax - 40, ay - 55, ax + 40, ay + 55, AGGRO_CONF))
         return out
 
+    @staticmethod
+    def _closest_tier(boxes: list) -> list:
+        """Cuanto más grande la caja, más cerca está el enemigo: se matan primero los más cercanos (los del tramo grande)."""
+        if len(boxes) < 2:
+            return boxes
+        side = lambda b: max(b[2] - b[0], b[3] - b[1])  # noqa: E731
+        top = max(side(b) for b in boxes)
+        return [b for b in boxes if side(b) >= TIER_RATIO * top]
+
     def _choose(self, boxes, cur=None):
         """Primero los que me marcan (flechas rojas); luego el más CERCANO al cursor (así recorre los enemigos en línea);
         si ya había uno elegido, se queda con ese."""
@@ -1151,7 +1236,7 @@ class Bot:
             pri = [b for b in boxes if any(math.hypot(center(b)[0] - ax, center(b)[1] - ay) < AGGRO_MATCH_PX for ax, ay in self.aggro)]
             boxes = pri or boxes
         if cur is not None:
-            best = min(boxes, key=lambda b: math.hypot(center(b)[0] - cur[0], center(b)[1] - cur[1]))
+            best = min(self._closest_tier(boxes), key=lambda b: math.hypot(center(b)[0] - cur[0], center(b)[1] - cur[1]))
         else:
             best = max(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
         now = time.time()
@@ -1164,7 +1249,8 @@ class Bot:
                 if near is not best and cur is not None:
                     d_best = math.hypot(center(best)[0] - cur[0], center(best)[1] - cur[1])
                     d_near = math.hypot(center(near)[0] - cur[0], center(near)[1] - cur[1])
-                    if now - self.choice_t >= MIN_DWELL_S and d_best < SWITCH_RATIO * d_near:
+                    bigger = max(best[2] - best[0], best[3] - best[1]) > 1.3 * max(near[2] - near[0], near[3] - near[1])
+                    if now - self.choice_t >= MIN_DWELL_S and (d_best < SWITCH_RATIO * d_near or bigger):
                         pick, kept = best, False
                         self.m.switch()
                         self.m.event("switch", d_old=round(d_near), d_new=round(d_best))

@@ -2,6 +2,8 @@
 
     .\\bot iniciar          el bot juega sin límite de tiempo (empieza a los 15 s)
     .\\bot iniciar 60       el bot juega 60 minutos
+    .\\bot iniciar 300 apagar   juega 300 min y, si los completa, cierra el juego y apaga la PC
+    .\\bot iniciar quieto   (también: iniciar 60 quieto) nunca avanza ni retrocede: solo gira
     .\\bot parar            lo detiene, termina la sesión y cancela un apagado pendiente
     .\\bot grabar 180       graba 180 s mientras juegas tú (para entrenar)
     .\\bot estado           qué está en marcha
@@ -78,12 +80,18 @@ def main() -> None:
     cmd = args[0].lower()
     number = args[1] if len(args) > 1 and args[1].isdigit() else None
     if cmd == "iniciar":
+        extras = [a.lower() for a in args[1:]]
+        power_off = "apagar" in extras
+        still = "quieto" in extras
+        if power_off and not int(number or 0):
+            sys.exit("Para apagar al terminar indica los minutos: .\\bot iniciar 300 apagar")
         open_console()
         stop()
         minutes = number or "0"
         powershell(f"Start-Process -FilePath 'cmd' -ArgumentList '/k \"\"{sys.executable}\" -X utf8 -u -W ignore "
-                   f"scripts\\sesion.py {minutes} 15\"' -WorkingDirectory '{ROOT}'")
+                   f"scripts\\sesion.py {minutes} 15{' apagar' if power_off else ''}{' quieto' if still else ''}\"' -WorkingDirectory '{ROOT}'")
         length = "sin límite" if minutes == "0" else f"{minutes} min"
+        length += ", quieto: solo gira" if still else ""
         print(f"Bot en marcha ({length}) en 15 s: ve al juego y suelta el mouse. Para detenerlo: .\\bot parar")
     elif cmd == "grabar":
         open_console()

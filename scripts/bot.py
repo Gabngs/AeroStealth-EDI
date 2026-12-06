@@ -47,7 +47,10 @@ def main() -> None:
         if flag in sys.argv:
             setattr(bot_mod, const, float(sys.argv[sys.argv.index(flag) + 1]))
             bot.log(f"{flag} {getattr(bot_mod, const):.0f} s")
-    if "--fijar" in sys.argv:                                     # prueba de fijado: mueve la mira, fija, suelta con shift y sigue; NO dispara
+    if "--quieto" in sys.argv:                                    # nunca avanza ni retrocede (w/s): solo gira con a/d
+        bot.allow_move = False
+        bot.log("[QUIETO] Sin avanzar ni retroceder: solo gira.")
+    if "--fijar" in sys.argv:                                   # prueba de fijado: mueve la mira, fija, suelta con shift y sigue; NO dispara
         bot.test_lock, bot.use_siege = True, False
         bot.log("[PRUEBA] Modo prueba de fijado: no se dispara ni se usa Siege.")
     if "--traza" in sys.argv or "--parar-si" in sys.argv:         # guarda cuadro + decisiones cada segundo en logs/traza/

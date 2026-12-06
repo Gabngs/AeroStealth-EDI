@@ -6,6 +6,7 @@ ejecuta las órdenes que se escriben en logs/control/orden.txt (una línea), des
     py scripts/orden.py bot 180        arranca el bot 180 s (con el código tal como esté en ese momento)
     py scripts/orden.py parar          lo detiene soltando teclas y clic
     py scripts/orden.py capturar 180   graba cuadros y controles
+    py scripts/orden.py cerrar_juego   cierra el juego (si no hay nada en marcha)
     py scripts/orden.py salir          cierra la consola
 
 Solo existen esas órdenes. Aviso: mientras la ventana está abierta, lo que se cambie en esta carpeta se ejecuta como
@@ -22,10 +23,20 @@ CTRL = ROOT / "logs" / "control"
 ORDER, STATE, STOP = CTRL / "orden.txt", CTRL / "estado.json", CTRL / "parar.flag"
 IDLE_H = 3.0
 MAX_S = 1800                      # ninguna orden dura más de 30 minutos
+GAME_EXE = "Engine.atm"           # el juego va elevado: solo esta consola puede cerrarlo
+CLOSE_S = 15                      # margen para que cierre por las buenas antes de forzarlo
 
 
 def state(**kw) -> None:
     STATE.write_text(json.dumps({"t": time.time(), **kw}), encoding="utf-8")
+
+
+def nap(secs: float, **kw) -> None:
+    """Espera refrescando el estado: si no, la sesión creería que la consola se cerró (se da por cerrada tras 3 s)."""
+    end = time.time() + secs
+    while time.time() < end:
+        state(**kw)
+        time.sleep(0.4)
 
 
 def pump(proc: subprocess.Popen, log: Path) -> None:
@@ -37,15 +48,25 @@ def pump(proc: subprocess.Popen, log: Path) -> None:
             fh.flush()
 
 
-def start(kind: str, secs: int):
+def start(kind: str, secs: int, still: bool = False):
     if kind == "bot":
         args = ["scripts/bot.py", "--auto", str(secs), "--parar-si", str(STOP), "--traza"]
+        if still:
+            args.append("--quieto")
     else:
         args = ["scripts/capturar.py", str(secs), "5", "5"]
     proc = subprocess.Popen([sys.executable, "-X", "utf8", "-u", "-W", "ignore", *args], cwd=str(ROOT),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     threading.Thread(target=pump, args=(proc, ROOT / "logs" / f"{kind}.log"), daemon=True).start()
     return proc
+
+
+def close_game() -> None:
+    """Pide al juego que se cierre y, si sigue abierto a los CLOSE_S segundos, lo fuerza."""
+    if subprocess.run(["taskkill", "/IM", GAME_EXE], capture_output=True).returncode == 0:
+        nap(CLOSE_S, corriendo=None, codigo=None)
+    subprocess.run(["taskkill", "/F", "/IM", GAME_EXE], capture_output=True)    # sin efecto si ya cerró
+    print("Juego cerrado.", flush=True)
 
 
 def main() -> None:
@@ -68,7 +89,8 @@ def main() -> None:
             ORDER.unlink(missing_ok=True)
             last = time.time()
             cmd = words[0] if words else ""
-            if cmd in ("bot", "capturar") and len(words) == 2 and words[1].isdigit():
+            if (cmd in ("bot", "capturar") and len(words) in (2, 3) and words[1].isdigit()
+                    and (len(words) == 2 or words[2] == "quieto")):
                 if running:
                     print(f"Ya está corriendo '{kind}': para primero.", flush=True)
                 else:
@@ -76,13 +98,16 @@ def main() -> None:
                     kind = cmd
                     secs = min(max(int(words[1]), 5), MAX_S)
                     print(f"\n=== {cmd} {secs} s ===", flush=True)
-                    proc = start(cmd, secs)
+                    proc = start(cmd, secs, len(words) == 3)
+            elif cmd == "cerrar_juego" and not running:
+                close_game()
             elif cmd in ("parar", "salir"):
                 if running:
                     STOP.write_text("1", encoding="utf-8")       # el bot suelta todo y sale solo
-                    try:
-                        proc.wait(8)
-                    except subprocess.TimeoutExpired:
+                    end = time.time() + 8
+                    while proc.poll() is None and time.time() < end:
+                        nap(0.4, corriendo=kind, codigo=None)
+                    if proc.poll() is None:
                         proc.kill()
                 if cmd == "salir":
                     break
@@ -97,3 +122,10 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         pass
+    except BaseException:                           # la ventana elevada se cierra sola: deja el motivo por escrito
+        import traceback
+        CTRL.mkdir(parents=True, exist_ok=True)
+        (CTRL / "error_consola.txt").write_text(time.strftime("%H:%M:%S") + "\n" + traceback.format_exc(), encoding="utf-8")
+        state(corriendo=None, cerrada=True)
+        traceback.print_exc()
+        input("La consola falló (detalle en logs/control/error_consola.txt). Pulsa Enter para cerrar.")

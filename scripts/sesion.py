@@ -1,9 +1,11 @@
 """Sesión larga con la consola de administrador abierta (la abre `.\\bot iniciar`). No necesita permisos.
-Uso: py scripts/sesion.py [minutos=60, 0 = sin límite] [espera=15]
+Uso: py scripts/sesion.py [minutos=60, 0 = sin límite] [espera=15] [apagar]
+Con `apagar`, si completa todos los minutos cierra el juego y apaga la PC.
 
 Encadena arranques de 30 minutos como máximo, guarda cada registro y al final resume las muertes por minuto.
-Vigila el registro: si sale la verificación anti-AFK suena una alarma hasta que TÚ la resuelvas (o 10 min) y la sesión
-termina; si el bot se detiene solo, avisa y termina. Para cortar antes: `.\\bot parar`.
+Vigila el registro: si sale la verificación anti-AFK suena una alarma hasta que TÚ la resuelvas (o 10 min). Si la
+resuelves, la sesión sigue sola REANUDAR_S segundos después; si no, termina. Si el bot se detiene solo, avisa y termina.
+Para cortar antes: `.\\bot parar`.
 
 Apagado automático: si el juego se cierra solo (caída, desconexión, expulsión) sin que hayas parado la sesión, apaga
 la PC con una cuenta atrás de APAGAR_S segundos. Se cancela con `.\\bot parar` (o `shutdown /a`)."""
@@ -24,6 +26,7 @@ from orden import CTRL, read_state  # noqa: E402
 LOG = ROOT / "logs" / "bot.log"
 MAX_S = 1800                      # la consola no admite órdenes más largas
 APAGAR_S = 120                    # cuenta atrás del apagado si el juego se cierra solo
+REANUDAR_S = 10                   # margen para soltar el mouse tras resolver tú la verificación
 GAME = "engine"                   # nombre del .exe del juego (config.yaml: capture.process_name)
 try:
     from src.config import load_config
@@ -47,21 +50,32 @@ def game_gone() -> bool:
     return True
 
 
-def shutdown_pc() -> None:
-    print(f"[{time.strftime('%H:%M:%S')}] EL JUEGO SE CERRÓ y no paraste la sesión: la PC se apaga en {APAGAR_S} s. "
+def shutdown_pc(reason: str = "el juego se cerró y no paraste la sesión") -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {reason.upper()}: la PC se apaga en {APAGAR_S} s. "
           "Para cancelarlo: .\\bot parar  (o: shutdown /a)", flush=True)
     for _ in range(3):
         winsound.Beep(600, 500)
     subprocess.run(["shutdown", "/s", "/t", str(APAGAR_S), "/c",
-                    f"AeroStealth: el juego se cerró. La PC se apaga en {APAGAR_S} s. Cancelar: .\\bot parar o shutdown /a"])
+                    f"AeroStealth: {reason}. La PC se apaga en {APAGAR_S} s. Cancelar: .\\bot parar o shutdown /a"])
+
+
+def close_game() -> None:
+    """Pide a la consola de administrador que cierre el juego y espera (el apagado lo cerraría igualmente)."""
+    send("cerrar_juego")
+    for _ in range(15):
+        time.sleep(2)
+        if not game_alive():
+            return
+    print("El juego no se cerró: lo cerrará el apagado.", flush=True)
 
 
 def send(order: str) -> None:
     (CTRL / "orden.txt").write_text(order, encoding="utf-8")
 
 
-def alarm_until_solved() -> None:
-    """Pita mientras la ventana anti-AFK siga en pantalla. Solo mira si está: no la lee ni la toca."""
+def alarm_until_solved() -> bool:
+    """Pita mientras la ventana anti-AFK siga en pantalla. Solo mira si está: no la lee ni la toca.
+    True si desapareció con el juego abierto (la resolviste); False si pasaron 10 min o se cerró el juego."""
     from src.afk_guard import afk_dialog_visible
     from src.capture import ScreenCapture
     from src.config import load_config
@@ -76,27 +90,32 @@ def alarm_until_solved() -> None:
             pass
         time.sleep(2)
     cap.close()
+    return gone >= 3 and game_alive()
 
 
 def segment(secs: int) -> str:
-    """Un arranque del bot. Devuelve 'ok', 'afk', 'detenido', 'consola', 'juego' (se cerró el juego) o 'fallo'."""
+    """Un arranque del bot. Devuelve 'ok', 'afk', 'afk_resuelto', 'detenido', 'consola', 'juego' (se cerró el juego)
+    o 'fallo'."""
     LOG.unlink(missing_ok=True)
-    send(f"bot {secs}")
-    t0, started = time.time(), False
+    send(f"bot {secs}" + (" quieto" if "quieto" in sys.argv[3:] else ""))
+    t0, started, lost = time.time(), False, 0
     while time.time() - t0 < secs + 120:
         time.sleep(3)
         state = read_state()
-        if state is None:
-            return "consola"
+        if state is None:                           # la consola puede tardar unos segundos (cerrando el juego, parando)
+            lost += 1
+            if lost >= 7:                           # ~20 s sin señal: está cerrada de verdad
+                return "consola"
+            continue
+        lost = 0
         if not game_alive() and game_gone():
             send("parar")
             return "juego"
         text = LOG.read_text(encoding="utf-8", errors="replace") if LOG.exists() else ""
         if "VERIFICACIÓN ANTI-AFK en pantalla" in text:
             print("VERIFICACIÓN ANTI-AFK: resuélvela tú.", flush=True)
-            alarm_until_solved()
-            send("parar")
-            return "afk"
+            send("parar")                           # el bot ya está detenido: cerrar su proceso mientras avisas
+            return "afk_resuelto" if alarm_until_solved() else "afk"
         if "Cerrando el programa" in text:          # lo cerraste tú (panel o tecla): no abrir otro tramo
             return "cerrado"
         if "me detengo" in text:
@@ -127,6 +146,7 @@ def summary(since: float) -> None:
 def main() -> None:
     minutes = float(sys.argv[1]) if len(sys.argv) > 1 else 60.0
     wait = float(sys.argv[2]) if len(sys.argv) > 2 else 15.0
+    power_off = "apagar" in sys.argv[3:] and minutes > 0
     if read_state() is None:
         sys.exit("La consola de administrador no está abierta: usa .\\bot iniciar.")
     length = f"de {minutes:.0f} min" if minutes > 0 else "sin límite de tiempo"
@@ -138,17 +158,27 @@ def main() -> None:
     armed = game_alive()              # solo vigila si el juego estaba abierto al empezar
     print("Apagado automático si el juego se cierra: " + ("ACTIVO." if armed else "no (el juego no está abierto)."),
           flush=True)
+    if power_off:
+        print(f"Al completar los {minutes:.0f} min: cierro el juego y apago la PC.", flush=True)
     result = None
     try:
         while left >= 30:
             part += 1
             secs = min(MAX_S, left)
             print(f"[{time.strftime('%H:%M:%S')}] Tramo {part}: {secs / 60:.0f} min.", flush=True)
+            began = time.time()
             result = segment(secs)
             if LOG.exists():
                 shutil.copy2(LOG, ROOT / "logs" / f"sesion_{stamp}_{part}.log")
             print(f"[{time.strftime('%H:%M:%S')}] Tramo {part} terminado: {result}.", flush=True)
             summary(since)
+            if result == "afk_resuelto":
+                print(f"Verificación resuelta: sigo en {REANUDAR_S} s. Suelta el mouse (.\\bot parar para cortar).",
+                      flush=True)
+                winsound.Beep(1400, 300)
+                time.sleep(REANUDAR_S)
+                left -= int(time.time() - began)
+                continue
             if result != "ok":
                 break
             left -= secs
@@ -158,6 +188,10 @@ def main() -> None:
         result = "cortada"
     winsound.Beep(700, 400)
     summary(since)
+    if power_off and left < 30 and result in ("ok", "afk_resuelto"):
+        close_game()
+        shutdown_pc("sesión completada")
+        return
     if armed and result not in ("cortada", "cerrado", "pausado") and (result == "juego" or game_gone()):
         shutdown_pc()
 

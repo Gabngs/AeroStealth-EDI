@@ -233,15 +233,30 @@ def _icon(name: str):
     return _ICONS[name]
 
 
+# Ítems con contador: el número (arriba a la derecha) y "FULL" (abajo) cambian con la cantidad, así que no se comparan.
+# (y0, y1, x0, x1) en píxeles de la plantilla de 30x30 que se ignoran.
+_IGNORE = {"ammo_recharge_box": [(0, 11, 8, 30), (20, 30, 0, 30)]}
+
+
 def _bar_match(strip, name: str, k: float):
     t = _icon(name)
     if t is None:
         return 0.0, 0
+    mask = None
+    if name in _IGNORE:
+        mask = np.full(t.shape, 255, np.uint8)
+        for y0, y1, x0, x1 in _IGNORE[name]:
+            mask[y0:y1, x0:x1] = 0
     if abs(k - 1) > 0.03:
         t = cv2.resize(t, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        if mask is not None:
+            mask = cv2.resize(mask, (t.shape[1], t.shape[0]), interpolation=cv2.INTER_NEAREST)
     if t.shape[0] >= strip.shape[0] or t.shape[1] >= strip.shape[1]:
         return 0.0, 0
-    _, mx, _, loc = cv2.minMaxLoc(cv2.matchTemplate(strip, t, cv2.TM_CCOEFF_NORMED))
+    res = cv2.matchTemplate(strip, t, cv2.TM_CCOEFF_NORMED, mask=mask) if mask is not None \
+        else cv2.matchTemplate(strip, t, cv2.TM_CCOEFF_NORMED)
+    res = np.nan_to_num(res, nan=0.0, posinf=0.0, neginf=0.0)
+    _, mx, _, loc = cv2.minMaxLoc(res)
     return float(mx), loc[0]
 
 

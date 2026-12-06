@@ -7,6 +7,23 @@ from .config import ROOT
 _T = None
 
 
+def _yellow(img) -> np.ndarray:
+    """Máscara del amarillo de las letras del título."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return cv2.inRange(hsv, (12, 90, 140), (35, 255, 255))
+
+
+def _title_is_yellow(region, template) -> bool:
+    """¿Hay letras amarillas con la forma del título? El parecido global solo no basta: el edificio de franjas
+    blancas de Isla Sandías (borde oscuro sobre blanco, como la base de la plantilla) puntuaba hasta 0,81."""
+    if region.shape != template.shape:
+        return False
+    a, b = _yellow(region), _yellow(template)
+    if np.count_nonzero(a) < 0.5 * np.count_nonzero(b) or not a.any() or a.all():
+        return False
+    return float(cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED)[0, 0]) > 0.4
+
+
 def afk_dialog_visible(frame, threshold: float = 0.7) -> bool:
     """Título amarillo "Verificación anti-AFK" + el recuadro blanco del código justo debajo."""
     global _T
@@ -32,7 +49,7 @@ def afk_dialog_visible(frame, threshold: float = 0.7) -> bool:
             if box.size:
                 hsv = cv2.cvtColor(box, cv2.COLOR_BGR2HSV)
                 white = ((hsv[..., 1] < 50) & (hsv[..., 2] > 190)).mean()
-                if white > 0.5:
+                if white > 0.5 and _title_is_yellow(frame[y:y + t.shape[0], x:x + t.shape[1]], t):
                     return True
             res[max(loc[1] - 5, 0):loc[1] + 5, max(loc[0] - 5, 0):loc[0] + 5] = -1
     return False

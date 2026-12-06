@@ -73,6 +73,11 @@ El bot nunca resuelve ni escribe la verificación: se detiene y avisa. La autori
 Hubo falsos positivos en este mapa (4 de 701 cuadros); ahora debe verse en 3 comprobaciones seguidas y mientras tanto
 el bot no actúa. El primer cuadro sospechoso se guarda en `logs/afk/`. Falta una captura de una verificación real.
 
+**2026-11-30:** la sesión de la mañana terminó por una falsa alarma: el edificio de franjas blancas puntuaba 0,71-0,81
+contra la plantilla (los 19 cuadros guardados de los días 29 y 30 lo eran). Ahora además se exigen las letras amarillas
+del título: 0 de 19 activan y 190 de 190 ventanas simuladas (plantilla pegada) se detectan; **sin probar con una
+verificación real**. Si la resuelves tú dentro de los 10 min de alarma, `sesion.py` sigue sola (tampoco probado en el juego).
+
 ## Detección por movimiento (`src/perception/motion.py`)
 Descartada para este mapa (cubría el 28 % de los fijados). No está conectada al bot.
 
@@ -81,3 +86,11 @@ Descartada para este mapa (cubría el 28 % de los fijados). No está conectada a
 - Cámara que se desvía hacia el pingüino o el mar y se queda con pocos enemigos.
 - Arma avanzada (clic derecho), que el usuario usa y el bot no.
 - Recoger drops. Red de decisión (`diseno_red.md`).
+
+## Mapa Santuario Nevado (2026-12-03): enemigos dispersos
+Los enemigos están muy lejos (el número bajo el anillo marca 2000-4000; el rango estándar es 1350). El bot calibra
+`K = distancia leída x lado de la caja` con cada fijado (`_learn_scale`) y con la mediana (>= 4 lecturas, por modo Siege)
+estima la distancia de los demás (`est_dist`). Los que pasan de rango x 1,2 se descartan (`_reachable`); si todos quedan
+fuera durante 1,5 s, gira con a/d a buscar otros (`far_since`, `FAR_TURN_S`) en vez de barrer la mira. Sin calibración
+se comporta como antes (se comprueba al fijar). Primera prueba real (3 min): 5 muertes, fuera de alcance detectado y
+giros bien. Sesión lanzada: `.ot iniciar 180 apagar`.
