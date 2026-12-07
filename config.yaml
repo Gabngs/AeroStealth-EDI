@@ -79,6 +79,15 @@ controls:
                                 #   Entre std y adv se puede matar con el arma estándar; con el rombo también la avanzada
   toggle_key: [period, numpad_dot]   # "." inicia el bot si está detenido y lo pausa si funciona (f10 se descartó: existe en el juego)
   exit_key: [plus, numpad_plus]      # "+" cierra el programa entero
+  air:                               # modo vuelo (scripts/bot.py --aire): orbita y mata con Air Siege Mode
+    orbit_key: d                     # tecla que inclina la nave para dar círculos (a = al otro lado)
+    flip_s: [25, 45]                 # cada cuántos segundos invierte el sentido del giro
+    engage_px: 650                   # solo ataca enemigos a menos de esto del punto central (a 1920 de ancho)
+    center: [0.5, 0.42]              # dónde deja el cursor sin objetivo (fracción de la pantalla)
+    no_damage_s: 3.5                 # fijado sin bajarle vida durante esto: suelta con shift y busca otro
+    siege_off_after_kill: true       # Air Siege es un interruptor: se apaga al morir el objetivo para volver a orbitar
+    orbit_while_locked: false        # false = deja de orbitar mientras dispara al fijado
+    # El icono (assets/skills/air_siege_mode.png) se busca recorriendo las barras con tab (en tu gear: barra 2, tecla 4).
   allow_move: false                  # false = el bot nunca pulsa w/a/s/d (en un tejado o borde podría caerse)
   turn_scan: true                    # girar con d/a a buscar enemigos cuando quedan pocos (en tierra no desplaza)
   turn_hold_s: 0.5                   # cuánto se mantiene la tecla en cada giro (0.5 s son unos 35 grados)
@@ -150,3 +159,25 @@ tuning: {}
   # ammo_low: 0              # recargar con la munición estándar <= este valor (0 = al llegar a 00000)
   # hover_s: 2.5
   # move_px: 18
+
+# Encantador del Laboratorio (scripts/encantar.py). Coordenadas en un frame de 1920x1080.
+encantar:
+  base_name: "Pumpkin Bomb Final"   # nombre del arma sin prefijo ni sufijo (para separarlos al leer el tooltip)
+  grid: {x: 640, y: 718, pitch: 32, cols: 10, rows: 6}   # centro de la casilla 0,0 del inventario y separación
+  lab:
+    equipment: [1126, 521]
+    addition: [[1107, 654], [1148, 654]]
+    check: [1272, 692]               # ✓: 1ª vez encanta, 2ª vez devuelve el arma al inventario
+  parked: [1500, 800]                # sitio neutro del mouse (sin tooltip) para mirar el inventario
+  templates: assets/encantar         # iconos aprendidos solos (el título del tooltip manda; el icono solo acelera)
+  match_threshold: 0.15              # diferencia media máxima (0-1) para probar una casilla por su icono
+  candidates: 3                      # a cuántas casillas parecidas les miro el tooltip antes de recorrer todo
+  wait_apply: 1.5                    # segundos tras pulsar ✓
+  # Metas (elige con --meta nombre). Cada una: prefix/suffix (nombre buscado) y/o stats (bonos verdes del tooltip).
+  # stats: punteria, ataque, repeticion, penetracion, rango, angulo, peso -> ">=40", "<=-10"...
+  metas:
+    legend: {prefix: Legend, suffix: Legend}
+    navas:
+      prefix: Navas
+      suffix: Navas
+      stats: {punteria: ">=40", ataque: ">=40", repeticion: "<=-10"}

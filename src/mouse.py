@@ -40,3 +40,13 @@ def click(x: int, y: int) -> None:
     user32.mouse_event(0x0002, 0, 0, 0, 0)
     time.sleep(random.uniform(0.05, 0.10))
     user32.mouse_event(0x0004, 0, 0, 0, 0)
+
+
+def double_click(x: int, y: int) -> None:
+    glide_to(x, y)
+    time.sleep(random.uniform(0.12, 0.25))
+    for _ in range(2):
+        user32.mouse_event(0x0002, 0, 0, 0, 0)
+        time.sleep(random.uniform(0.03, 0.06))
+        user32.mouse_event(0x0004, 0, 0, 0, 0)
+        time.sleep(random.uniform(0.06, 0.10))

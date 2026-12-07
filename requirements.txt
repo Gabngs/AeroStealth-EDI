@@ -7,3 +7,9 @@ windows-capture>=1.5     # captura por proceso/ventana aunque esté tapada
 psutil>=5.9
 # Detector neuronal (opcional al inicio; necesario para capas y entrenamiento)
 ultralytics>=8.3
+winrt-runtime>=2.0
+winrt-Windows.Media.Ocr>=2.0
+winrt-Windows.Graphics.Imaging>=2.0
+winrt-Windows.Storage.Streams>=2.0
+winrt-Windows.Foundation>=2.0
+winrt-Windows.Foundation.Collections>=2.0

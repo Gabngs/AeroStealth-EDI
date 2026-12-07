@@ -534,6 +534,8 @@ class Bot:
             self.m.tick(self.last_hp is not None, self.siege_on, True)
             self.reload()
             return
+        if self._mode_step(frame, boxes, cur, hp):                   # modos alternativos (p. ej. vuelo con Air Siege): src/air_mode.py
+            return
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)                 # una sola conversión para las dos búsquedas de flechas
         self.red_n = getattr(self, "red_n", 0) + 1
         if self.red_n % 3 == 1:                                      # los carteles rojos cambian despacio: 1 de cada 3 cuadros basta
@@ -561,6 +563,10 @@ class Bot:
             self.attack(frame, hp if hp is not None else (self.last_hp if self.last_hp is not None else 1.0), arrows, cur)
         else:                                                        # sin objetivo, o recién soltado: buscar otro
             self.search(frame, boxes, cur)
+
+    def _mode_step(self, frame, boxes, cur, hp) -> bool:
+        """Gancho para subclases: True si ya resolvieron este ciclo y no debe seguir la lógica de tierra."""
+        return False
 
     def _sync_siege(self, frame, now: float) -> None:
         """Siege se lee de la pantalla (su icono en la fila de buffs): la bandera interna se desincronizaba si el juego

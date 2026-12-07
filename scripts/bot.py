@@ -1,5 +1,5 @@
 """Lanza el bot con la capa superpuesta sobre el juego.
-Uso: python scripts/bot.py [--auto SEG] [--start] [--fijar] [--fuego SEG] [--pausa SEG]
+Uso: python scripts/bot.py [--aire] [--auto SEG] [--start] [--fijar] [--fuego SEG] [--pausa SEG]
   controls.toggle_key: inicia/detiene el bot      controls.exit_key: cierra el programa entero"""
 import ctypes
 import os
@@ -39,7 +39,12 @@ def main() -> None:
     overlay = BotOverlay(cfg)
     bridge = _Bridge()
     bridge.state.connect(overlay.set_state)
-    bot = Bot(cfg, view_cb=bridge.state.emit)
+    if "--aire" in sys.argv:                                      # modo vuelo: orbita y mata con Air Siege (src/air_mode.py)
+        from src.air_mode import AirBot
+        bot = AirBot(cfg, view_cb=bridge.state.emit)
+        bot.log("[AIRE] Modo vuelo: orbita y ataca con Air Siege. La nave debe estar ya en el aire.")
+    else:
+        bot = Bot(cfg, view_cb=bridge.state.emit)
     start_exit_watch(cfg["controls"].get("exit_key", "plus"), on_exit=bot.shutdown, log=bot.log,
                      active_if=lambda: is_foreground(find_hwnd(cfg["capture"])))       # "+" solo con el juego al frente
     import src.bot as bot_mod                                     # --fuego N y --pausa N: segundos de fuego seguido y de enfriamiento del arma
