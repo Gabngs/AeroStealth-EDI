@@ -113,27 +113,31 @@ fijar, y dañan en área) y *Air Bombing Mode* (los lanza hacia adelante), y gas
 
 ### Cómo debe farmear (según el usuario)
 
-1. Activa la habilidad de bombardeo: los misiles caen en una mira sobre el suelo.
-2. Vuela hacia adelante, **lento (manteniendo S)**, sin bajar la mira ni apuntar a cada enemigo.
-3. Detecta dónde hay enemigos y da vueltas sobre ellos, **girando lo mínimo**.
+1. Activa la habilidad de bombardeo (las habilidades se activan igual que en el A-Gear): los misiles caen en una mira
+   sobre el suelo.
+2. **Clic derecho siempre** (arma avanzada).
+3. Vuela hacia adelante y **pulsa S de rato en rato** para ir lento, sin bajar la mira ni apuntar a cada enemigo.
+4. Da vueltas sobre los enemigos, **girando lo mínimo**. Girar es lo más difícil.
+5. Recarga igual que el A-Gear.
 
-No necesita fijar objetivos ni la lógica de Siege: lo importante es la **navegación** (dónde están los enemigos y cómo
-pasar por encima).
+Son pocas acciones y no necesita fijar objetivos ni la lógica de Siege.
+
+**Enfoque decidido:** guiar los giros con **tiempos de vuelo y enemigos detectados en pantalla**. No depender del radar:
+se ve pequeño y confuso a la resolución del juego, incluso para el usuario.
 
 ### Qué hace falta (en casa)
 
-- Capturas del usuario: la mira de bombardeo en el suelo, con enemigos debajo y sin ellos; el radar/minimapa; el HUD
-  completo del B-Gear; la barra de habilidades; el aviso «OUT OF FLYING AREA».
-- Confirmar: nombre y tecla de la habilidad, si es un interruptor, si se dispara manteniendo clic derecho, cuánto
-  dura la munición y cómo se recarga, si hay recalentamiento, y a qué altura volar para no chocar.
+- Capturas del usuario: la mira de bombardeo en el suelo, con enemigos debajo y sin ellos; el HUD completo del
+  B-Gear; la barra de habilidades; el aviso «OUT OF FLYING AREA».
+- Medir: cuánto volar recto antes de girar, cuánto dura cada giro y cada cuánto pulsar S.
+- Confirmar: nombre de la habilidad, si es un interruptor, si hay recalentamiento y a qué altura volar para no chocar.
 - Icono de la habilidad en `assets/skills/`.
 
 ### Idea de implementación
 
 - Un modo nuevo aparte (como `src/air_mode.py`), sin tocar la lógica del A-Gear, y una opción en la interfaz.
-- Saber dónde hay enemigos: probar primero el radar/minimapa, que da la dirección aunque no estén en pantalla; si no
-  sirve, detección en la imagen.
-- Giros cortos y suaves hacia el grupo más grande; salir y volver a pasar por encima.
+- Patrón de vuelo por tiempos (recto, giro corto, recto) y corregirlo según dónde se detecten enemigos en pantalla:
+  girar suave hacia el grupo más grande y volver a pasar por encima. Si no se ve ninguno, seguir el patrón.
 - Recarga leyendo el contador del arma **avanzada** (hoy solo se recarga el estándar).
 - Paradas de seguridad: borde del mapa, vida baja, sin munición, anti-AFK.
 - `gear_select` en `config.yaml` solo entra con el A-Gear: añadir la plantilla del nombre del B. M e I después,
