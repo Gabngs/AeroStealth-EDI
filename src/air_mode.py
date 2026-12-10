@@ -34,6 +34,7 @@ class AirBot(Bot):
         self.orbit_sign, self.orbit_flip_t = 1, time.time() + random.uniform(*self.air_flip_s)
         self.air_hp_t, self.air_last_hp = time.time(), None
         self.air_kills = 0
+        self.air_enabled = True                                    # la interfaz lo apaga para farmear en tierra
 
     # ---------- utilidades ----------
     def _orbit_key(self) -> str:
@@ -71,6 +72,8 @@ class AirBot(Bot):
 
     # ---------- lógica del modo ----------
     def _mode_step(self, frame, boxes, cur, hp) -> bool:
+        if not self.air_enabled:
+            return False
         now = time.time()
         self._sync_air(frame, now)
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)

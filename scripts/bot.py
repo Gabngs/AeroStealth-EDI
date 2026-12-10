@@ -1,5 +1,5 @@
-"""Lanza el bot con la capa superpuesta sobre el juego.
-Uso: python scripts/bot.py [--aire] [--auto SEG] [--start] [--fijar] [--fuego SEG] [--pausa SEG]
+"""Abre la interfaz superpuesta sobre el juego; desde ella se elige tarea, movimiento y duración.
+Uso: python scripts/bot.py [--aire] [--quieto] [--auto SEG] [--start] [--fijar] [--fuego SEG] [--pausa SEG]
   controls.toggle_key: inicia/detiene el bot      controls.exit_key: cierra el programa entero"""
 import ctypes
 import os
@@ -20,7 +20,7 @@ except Exception:  # noqa: BLE001
 from PySide6.QtCore import QObject, QTimer, Signal  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from src.bot import Bot  # noqa: E402
+from src.air_mode import AirBot  # noqa: E402
 from src.capture import find_hwnd  # noqa: E402
 from src.config import ROOT, load_config  # noqa: E402
 from src.control import is_foreground  # noqa: E402
@@ -39,25 +39,22 @@ def main() -> None:
     overlay = BotOverlay(cfg)
     bridge = _Bridge()
     bridge.state.connect(overlay.set_state)
-    if "--aire" in sys.argv:                                      # modo vuelo: orbita y mata con Air Siege (src/air_mode.py)
-        from src.air_mode import AirBot
-        bot = AirBot(cfg, view_cb=bridge.state.emit)
-        bot.log("[AIRE] Modo vuelo: orbita y ataca con Air Siege. La nave debe estar ya en el aire.")
-    else:
-        bot = Bot(cfg, view_cb=bridge.state.emit)
-    start_exit_watch(cfg["controls"].get("exit_key", "plus"), on_exit=bot.shutdown, log=bot.log,
+    bot = AirBot(cfg, view_cb=bridge.state.emit)                  # sirve para tierra y vuelo: la interfaz elige
+    task = "aire" if "--aire" in sys.argv else "fijar" if "--fijar" in sys.argv else "tierra"
+    move = "girar" if "--quieto" in sys.argv else None            # --quieto: nunca avanza ni retrocede, solo gira
+    panel = ControlPanel(cfg, bot, lambda: quit_app(), task=task, move=move)   # sin robar el foco
+
+    def on_exit() -> None:
+        panel.stop_enchant()
+        bot.shutdown()
+
+    start_exit_watch(cfg["controls"].get("exit_key", "plus"), on_exit=on_exit, log=bot.log,
                      active_if=lambda: is_foreground(find_hwnd(cfg["capture"])))       # "+" solo con el juego al frente
     import src.bot as bot_mod                                     # --fuego N y --pausa N: segundos de fuego seguido y de enfriamiento del arma
     for flag, const in (("--fuego", "FIRE_MAX_S"), ("--pausa", "COOL_S")):
         if flag in sys.argv:
             setattr(bot_mod, const, float(sys.argv[sys.argv.index(flag) + 1]))
             bot.log(f"{flag} {getattr(bot_mod, const):.0f} s")
-    if "--quieto" in sys.argv:                                    # nunca avanza ni retrocede (w/s): solo gira con a/d
-        bot.allow_move = False
-        bot.log("[QUIETO] Sin avanzar ni retroceder: solo gira.")
-    if "--fijar" in sys.argv:                                   # prueba de fijado: mueve la mira, fija, suelta con shift y sigue; NO dispara
-        bot.test_lock, bot.use_siege = True, False
-        bot.log("[PRUEBA] Modo prueba de fijado: no se dispara ni se usa Siege.")
     if "--traza" in sys.argv or "--parar-si" in sys.argv:         # guarda cuadro + decisiones cada segundo en logs/traza/
         bot.trace_dir = ROOT / "logs" / "traza" / time.strftime("%Y%m%d_%H%M%S")
         bot.trace_dir.mkdir(parents=True, exist_ok=True)
@@ -110,7 +107,6 @@ def main() -> None:
 
         threading.Thread(target=start, daemon=True, name="start").start()
 
-    panel = ControlPanel(cfg, bot, quit_app)                     # Iniciar / Pausar / Cerrar, sin robar el foco
     panel.show()
 
     signal.signal(signal.SIGINT, quit_app)
