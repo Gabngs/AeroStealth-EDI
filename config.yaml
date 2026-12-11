@@ -15,7 +15,7 @@ record:
   min_change: 0.02           # bajo este cambio respecto al cuadro anterior se considera "quieto" (0 = nunca)
   idle_fps: 1                # capturas por segundo mientras estás quieto (nunca se deja de guardar)
 
-classes: [enemigo, drop]     # clases que se etiquetan / detectan (ver docs/guia_dataset.md)
+classes: [enemigo, drop]     # clases que se etiquetan / detectan (ver docs/pendientes.md)
 
 # Controles del juego (para fases 2+; aún no los usa ningún módulo)
 controls:

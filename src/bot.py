@@ -30,6 +30,7 @@ try:                                    # coordenadas físicas: la mira es el cu
 except Exception:  # noqa: BLE001
     pass
 
+ARROWS_LOST_S = 0.5      # barra de vida arriba pero sin flechas verdes (el fijado salió de cámara) durante esto: soltar
 NO_DAMAGE_S = 3.0        # mira fijada pero sin bajar la vida del objetivo durante este tiempo: soltarla con shift
 AVOID_S = 6.0            # tras soltar un objetivo que no se deja matar, no se vuelve a elegir durante este tiempo
 LOCK_PX = 40             # el cursor está "sobre" el enemigo si está a menos de estos píxeles de su centro
@@ -114,6 +115,7 @@ FAR_TURN_S = 1.5         # todos los visibles inalcanzables durante esto: girar 
 # Parámetros ajustables desde config.yaml -> tuning: (nombre: (mín, máx)); los valores fuera de rango se recortan.
 # Teclas, anti-AFK, killswitch y límites de seguridad (MAX_FAILS, calor) NO están aquí a propósito.
 TUNABLE = {
+    "ARROWS_LOST_S": (0.3, 2.0),
     "SWITCH_RATIO": (0.3, 1.0), "MIN_DWELL_S": (0.0, 2.0), "AMMO_LOW": (0, 500),
     "HOVER_S": (1.0, 5.0), "HOVER_DOUBT_S": (0.5, 3.0), "DOUBT_CONF": (0.2, 0.7),
     "MOVE_PX": (8, 40), "MOVE_WINDOW_S": (0.4, 1.5),
@@ -276,6 +278,7 @@ class Bot:
         self.buff_cool = self.ammo_cool = 0.0
         self.cool_until, self.heat_tries = 0.0, 0   # arma recalentada: sin disparar hasta entonces
         self.on_target_t = 0.0                  # última vez que el cursor estuvo sobre el fijado
+        self.noarrow_t, self.noarrow_n = None, 0   # desde cuándo (y cuántos cuadros) hay barra de vida sin flechas verdes
         self.reclick_at, self.click_t = 0.0, 0.0
         self.transit_t, self.nudge_t = None, 0.0   # desde cuándo está en Siege buscando el siguiente sin fijar a nadie
         self.arrow_hist = []                    # posiciones recientes de las flechas verdes (detecta enemigo en movimiento)
@@ -368,7 +371,14 @@ class Bot:
     def warmup(self) -> None:
         """Calienta la captura y el modelo para que el primer ciclo con el bot activo ya responda."""
         self.msg = "Calentando captura y modelo…"
-        frame = self._grab()
+        while True:                                          # la interfaz puede abrirse antes que el juego
+            try:
+                frame = self._grab()
+                break
+            except RuntimeError as e:
+                if self.stop:
+                    return
+                self.say("juego", f"Esperando al juego: {e}", 30)
         self._detect(frame)
         self._detect(frame)
         afk_dialog_visible(frame)
@@ -546,6 +556,8 @@ class Bot:
         locked = seen or (self.last_hp is not None and self.none_ticks < LOST_TICKS)   # un parpadeo no cuenta como "murió"
         on_lock = arrows is not None and cur is not None and math.hypot(arrows[0] - cur[0], arrows[1] - cur[1]) < ON_TARGET_PX
         self.m.tick(locked, self.siege_on, self._ammo_low())
+        if not self.test_lock and self._arrows_lost(time.time(), hp, arrows):
+            return
         if boxes or locked:
             self.seen_t = time.time()
         if not self.test_lock and (self._drift_check(time.time(), boxes) or self._lost_view(time.time(), locked)):
@@ -563,6 +575,38 @@ class Bot:
             self.attack(frame, hp if hp is not None else (self.last_hp if self.last_hp is not None else 1.0), arrows, cur)
         else:                                                        # sin objetivo, o recién soltado: buscar otro
             self.search(frame, boxes, cur)
+
+    def _arrows_lost(self, now: float, hp, arrows) -> bool:
+        """La barra de vida de arriba sigue aunque el fijado salga de cámara, y el bot se quedaba disparando y girando.
+        Sin flechas verdes (ni números de daño) durante ARROWS_LOST_S: apagar Siege y soltar con shift.
+        Devuelve True si ha usado este ciclo."""
+        if arrows is not None or hp is None or now < self.release_until:
+            self.noarrow_t = None
+            return False
+        if self.noarrow_t is None:
+            self.noarrow_t, self.noarrow_n = now, 0
+        self.noarrow_n += 1
+        if self.noarrow_n < 3 or now - max(self.noarrow_t, self.dmg_t) < ARROWS_LOST_S:
+            return False                                     # un parpadeo (o el salto al siguiente de la cadena) no cuenta
+        self.aim.set_target(None)
+        self.ctl.button_up("left")
+        if self.siege_on:                                    # con Siege activo shift no suelta la mira
+            self.siege(False)
+            if self.siege_on:                                # recién pulsada la tecla: se reintenta en el siguiente ciclo
+                return True
+            time.sleep(0.4)
+        self.ctl.tap("shift", 0.1)
+        self.log("Fijado fuera de la vista (barra sin flechas verdes): suelto y busco otro.")
+        self.m.count("lock_lost")
+        self.m.event("lock_lost")
+        done = time.time()
+        self.release_until = done + 1.5
+        self.siege_hold = done + SIEGE_SETTLE_S
+        self.last_hp = self.target_c = self.choice_c = self.noarrow_t = None   # soltado, no muerto
+        self.on_target_t, self.none_ticks = 0.0, LOST_TICKS
+        self.known, self.tracks, self.arrow_hist = [], [], []
+        self.transit_t = self.empty_since = None
+        return True
 
     def _mode_step(self, frame, boxes, cur, hp) -> bool:
         """Gancho para subclases: True si ya resolvieron este ciclo y no debe seguir la lógica de tierra."""

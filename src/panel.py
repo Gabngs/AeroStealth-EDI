@@ -1,15 +1,34 @@
-"""Mini panel de control del bot: Iniciar / Pausar / Cerrar. Va sobre la barra de título del juego (no tapa nada)
-y NO roba el foco al hacer clic, así el juego sigue al frente."""
+"""Interfaz superpuesta: elegir tarea, movimiento y duración, e Iniciar / Pausar / Cerrar.
+Va sobre la barra de título del juego y NO roba el foco al hacer clic, así el juego sigue al frente. Por eso todo son
+botones (un cuadro de texto necesitaría el foco). Mientras algo está en marcha se encoge a una sola fila."""
+import subprocess
+import sys
+import threading
+import time
+
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
+from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .capture import find_hwnd
+from .config import ROOT
 from .control import user32
 from .overlay_widget import visible_rect
 
+TASKS = [("tierra", "Farmear"), ("aire", "Farmear en vuelo"), ("fijar", "Probar fijado"), ("encantar", "Encantar")]
+MOVES = [("quieto", "Quieto"), ("girar", "Solo girar"), ("libre", "Libre")]
+MOVE_HELP = {"quieto": "Solo mueve el mouse: no pulsa W/A/S/D.",
+             "girar": "Gira con A/D a buscar enemigos; no avanza ni retrocede.",
+             "libre": "Gira y además puede avanzar y retroceder (cuidado en tejados y bordes)."}
+MINUTES = [0, 15, 30, 60, 90, 120, 180, 240, 300]      # 0 = sin límite
+TRIES = [1, 5, 10, 25, 50, 100, 200, 500]
+SHUTDOWN_S = 120                                       # cuenta atrás del apagado, para poder cancelarlo
+
 _STYLE = """
-QWidget#panel { background: rgba(20, 24, 32, 235); border: 1px solid #3a4150; border-radius: 8px; }
-QPushButton { color: white; border: 0; border-radius: 6px; padding: 4px 12px; font: bold 10pt 'Segoe UI'; }
+QWidget#panel { background: rgb(20, 24, 32); }
+QLabel { color: #c8d0dc; font: 9pt 'Segoe UI'; }
+QPushButton { color: white; background: #313949; border: 0; border-radius: 6px; padding: 4px 10px; font: bold 9pt 'Segoe UI'; }
+QPushButton:hover { background: #3d475b; }
+QPushButton:checked { background: #2f6fd0; }
 QPushButton#start { background: #1f9d55; } QPushButton#start:hover { background: #27b866; }
 QPushButton#pause { background: #c98a12; } QPushButton#pause:hover { background: #e0a020; }
 QPushButton#close { background: #b3362f; } QPushButton#close:hover { background: #cf463e; }
@@ -17,62 +36,272 @@ QPushButton:disabled { background: #444b58; color: #9aa3b2; }
 """
 
 
+def apply_options(bot, task: str, move: str, use_siege: bool = True) -> None:
+    """Pasa la tarea y el movimiento elegidos al bot. Se escribe también en cfg porque _reset() lo relee al activarse."""
+    c = bot.cfg["controls"]
+    c["allow_move"] = bot.allow_move = move == "libre"
+    c["turn_scan"] = bot.turn_scan = move != "quieto"
+    bot.air_enabled = task == "aire"
+    bot.test_lock = task == "fijar"
+    c["use_siege"] = bot.use_siege = use_siege and task != "fijar"
+
+
+def move_from_config(controls: dict) -> str:
+    if controls.get("allow_move", True):
+        return "libre"
+    return "girar" if controls.get("turn_scan", False) else "quieto"
+
+
 class ControlPanel(QWidget):
-    def __init__(self, cfg: dict, bot, quit_cb):
+    def __init__(self, cfg: dict, bot, quit_cb, task: str = "tierra", move: str | None = None):
         super().__init__()
         self.cfg, self.bot, self.quit_cb = cfg, bot, quit_cb
+        self.task, self.move_mode = task, move or move_from_config(cfg["controls"])
+        self.use_siege = cfg["controls"].get("use_siege", True)
+        self.metas = list((cfg.get("encantar") or {}).get("metas") or {})
+        self.meta_i, self.tries_i, self.min_i = 0, 0, 0
+        self.left_s, self.last_tick = 0.0, time.time()
+        self.enchant: subprocess.Popen | None = None
+        self.shutting_down = False
+        self._compact = None
+
         self.setObjectName("panel")
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_StyledBackground)
         self.setStyleSheet(_STYLE)
-        lay = QHBoxLayout(self)
+        lay = QVBoxLayout(self)
         lay.setContentsMargins(6, 4, 6, 4)
-        lay.setSpacing(6)
-        self.b_start = self._button("▶ Iniciar", "start", self.on_start)
-        self.b_pause = self._button("⏸ Pausar", "pause", self.on_pause)
-        self.b_close = self._button("✕ Cerrar", "close", self.on_close)
-        for b in (self.b_start, self.b_pause, self.b_close):
-            lay.addWidget(b)
-        self.resize(300, 36)
+        lay.setSpacing(4)
+
+        top = QHBoxLayout()
+        self.b_start = self._button("▶ Iniciar", self.on_start, "start")
+        self.b_pause = self._button("⏸ Pausar", self.on_pause, "pause")
+        self.b_close = self._button("✕ Cerrar", self.on_close, "close")
+        self.info = QLabel("")
+        for w in (self.b_start, self.b_pause, self.b_close, self.info):
+            top.addWidget(w)
+        lay.addLayout(top)
+
+        self.row_task, self.task_buttons = self._choice_row("Tarea", TASKS, self.task, self.set_task)
+        self.row_move, _ = self._choice_row("Movimiento", MOVES, self.move_mode, self.set_move)
+        self.move_help = QLabel("")
+        self.row_time = self._row("Duración")
+        self.b_less = self._button("−", lambda: self.step_minutes(-1))
+        self.l_time = QLabel("")
+        self.l_time.setMinimumWidth(80)
+        self.l_time.setAlignment(Qt.AlignCenter)
+        self.b_more = self._button("+", lambda: self.step_minutes(1))
+        self.b_off = self._button("Apagar PC al terminar", lambda: None)
+        self.b_off.setCheckable(True)
+        for w in (self.b_less, self.l_time, self.b_more, self.b_off):
+            self.row_time.layout().addWidget(w)
+        self.row_time.layout().addStretch()
+
+        self.row_enchant = self._row("Meta")
+        self.b_meta = self._button("", self.next_meta)
+        self.l_tries = QLabel("")
+        self.l_tries.setMinimumWidth(80)
+        self.l_tries.setAlignment(Qt.AlignCenter)
+        for w in (self.b_meta, self._button("−", lambda: self.step_tries(-1)), self.l_tries,
+                  self._button("+", lambda: self.step_tries(1))):
+            self.row_enchant.layout().addWidget(w)
+        self.row_enchant.layout().addStretch()
+
+        self.b_cancel_off = self._button("Cancelar apagado de la PC", self.cancel_shutdown, "close")
+        for w in (self.row_task, self.row_move, self.move_help, self.row_time, self.row_enchant, self.b_cancel_off):
+            lay.addWidget(w)
+
+        self.apply()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(100)
 
-    def _button(self, text: str, name: str, slot) -> QPushButton:
+    # ---- construcción ----
+    def _button(self, text: str, slot, name: str = "") -> QPushButton:
         b = QPushButton(text)
         b.setObjectName(name)
         b.setFocusPolicy(Qt.NoFocus)                      # el clic no activa el panel: el foco sigue en el juego
-        b.clicked.connect(slot)
+        b.clicked.connect(lambda _=False: slot())
         return b
 
+    def _row(self, title: str) -> QWidget:
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(4)
+        label = QLabel(title)
+        label.setFixedWidth(72)
+        h.addWidget(label)
+        return row
+
+    def _choice_row(self, title: str, options, current: str, slot):
+        row = self._row(title)
+        group = QButtonGroup(row)
+        buttons = {}
+        for key, text in options:
+            b = self._button(text, lambda k=key: slot(k))
+            b.setCheckable(True)
+            b.setChecked(key == current)
+            group.addButton(b)
+            row.layout().addWidget(b)
+            buttons[key] = b
+        row.layout().addStretch()
+        return row, buttons
+
+    # ---- opciones ----
+    def set_task(self, task: str) -> None:
+        self.task = task
+        self.apply()
+
+    def set_move(self, move: str) -> None:
+        self.move_mode = move
+        self.apply()
+
+    def step_minutes(self, d: int) -> None:
+        self.min_i = min(max(self.min_i + d, 0), len(MINUTES) - 1)
+        self.apply()
+
+    def step_tries(self, d: int) -> None:
+        self.tries_i = min(max(self.tries_i + d, 0), len(TRIES) - 1)
+        self.apply()
+
+    def next_meta(self) -> None:
+        self.meta_i = (self.meta_i + 1) % max(len(self.metas), 1)
+        self.apply()
+
+    def apply(self) -> None:
+        """Refresca los textos y pasa las opciones al bot. Cambiar la duración reinicia la cuenta."""
+        apply_options(self.bot, self.task, self.move_mode, self.use_siege)
+        minutes = MINUTES[self.min_i]
+        self.left_s = minutes * 60.0
+        self.l_time.setText(f"{minutes} min" if minutes else "Sin límite")
+        self.b_off.setEnabled(bool(minutes))
+        if not minutes:
+            self.b_off.setChecked(False)
+        self.b_meta.setText(self.metas[self.meta_i] if self.metas else "(sin metas)")
+        n = TRIES[self.tries_i]
+        self.l_tries.setText(f"{n} intento{'s' if n > 1 else ''}")
+        self.move_help.setText("Cada intento gasta cartas. Abre antes el Laboratorio." if self.task == "encantar"
+                               else MOVE_HELP[self.move_mode] if self.task == "tierra" else "")
+        self._compact = None                              # recalcular qué filas se ven
+
     # ---- acciones ----
+    def enchanting(self) -> bool:
+        return self.enchant is not None and self.enchant.poll() is None
+
     def on_start(self) -> None:
+        if self.task == "encantar":
+            self.start_enchant()
+            return
+        if MINUTES[self.min_i] and self.left_s <= 0:      # la sesión anterior se completó: empezar otra
+            self.left_s = MINUTES[self.min_i] * 60.0
         self.bot.toggle.running = True
-        self.bot.log("[PANEL] Bot INICIADO")
+        self.bot.log(f"[PANEL] Bot INICIADO ({self.task}, {self.move_mode}, {self.l_time.text()})")
 
     def on_pause(self) -> None:
+        if self.enchanting():
+            self.stop_enchant()
+            self.bot.log("[PANEL] Encantador detenido")
         self.bot.toggle.running = False
         self.bot.log("[PANEL] Bot DETENIDO")
 
     def on_close(self) -> None:
+        self.stop_enchant()
         self.bot.log("[PANEL] Cerrando el programa.")
         self.quit_cb()
 
+    def start_enchant(self) -> None:
+        if not self.metas:
+            self.bot.log("[ENCANTAR] No hay metas en config.yaml (encantar.metas).")
+            return
+        if not find_hwnd(self.cfg["capture"]):
+            self.bot.log("[ENCANTAR] No encuentro la ventana del juego.")
+            return
+        self.bot.toggle.running = False
+        self.enchant = subprocess.Popen(
+            [sys.executable, "-X", "utf8", "-u", "-W", "ignore", str(ROOT / "scripts" / "encantar.py"),
+             "--meta", self.metas[self.meta_i], "--max", str(TRIES[self.tries_i])],
+            cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        threading.Thread(target=self._pump, args=(self.enchant,), daemon=True, name="encantar").start()
+
+    def _pump(self, proc: subprocess.Popen) -> None:
+        for line in proc.stdout:
+            if line.strip():
+                self.bot.log(f"[ENCANTAR] {line.rstrip()}")
+                self.bot.msg = line.strip()[:60]
+        self.bot.log(f"[ENCANTAR] Terminado (código {proc.wait()}).")
+
+    def stop_enchant(self) -> None:
+        if self.enchanting():
+            self.enchant.kill()
+
+    # ---- duración y apagado ----
+    def count_time(self, now: float) -> None:
+        """Descuenta solo el tiempo con el bot activo; al llegar a cero lo detiene y, si se pidió, apaga la PC."""
+        dt, self.last_tick = now - self.last_tick, now
+        if not self.bot.toggle.running or not MINUTES[self.min_i]:
+            return
+        self.left_s -= dt
+        if self.left_s > 0:
+            return
+        self.left_s = 0.0
+        self.bot.toggle.running = False
+        self.bot.log(f"[PANEL] Tiempo cumplido ({MINUTES[self.min_i]} min): bot detenido.")
+        if self.b_off.isChecked():
+            self.shutdown_pc()
+
+    def shutdown_pc(self) -> None:
+        self.shutting_down = True
+        self._compact = None
+        self.bot.log(f"[PANEL] La PC se apaga en {SHUTDOWN_S} s.")
+        subprocess.run(["shutdown", "/s", "/t", str(SHUTDOWN_S), "/c", "AeroStealth: sesión completada."])
+
+    def cancel_shutdown(self) -> None:
+        subprocess.run(["shutdown", "/a"])
+        self.shutting_down = False
+        self._compact = None
+        self.bot.log("[PANEL] Apagado cancelado.")
+
     # ---- seguimiento de la ventana del juego ----
+    def _layout_for(self, busy: bool) -> None:
+        if busy == self._compact:
+            return
+        self._compact = busy
+        self.row_task.setVisible(not busy)
+        self.row_move.setVisible(not busy and self.task == "tierra")
+        self.move_help.setVisible(not busy and bool(self.move_help.text()))
+        self.row_time.setVisible(not busy and self.task != "encantar")
+        self.row_enchant.setVisible(not busy and self.task == "encantar")
+        self.b_cancel_off.setVisible(self.shutting_down)
+        self.layout().activate()
+        self.adjustSize()
+
     def tick(self) -> None:
+        self.count_time(time.time())
+        if self.enchanting():
+            self.bot.toggle.running = False               # la tecla "." no arranca el bot mientras se encanta
+        running = self.bot.toggle.running
+        busy = running or self.enchanting()
+        self._layout_for(busy)
+        self.b_start.setEnabled(not busy)
+        self.b_pause.setEnabled(busy)
+        timed = MINUTES[self.min_i] and self.task != "encantar" and running
+        self.info.setText(f"quedan {int(self.left_s // 60)}:{int(self.left_s % 60):02d}" if timed else "")
+
         hwnd = find_hwnd(self.cfg["capture"])
-        if not hwnd or user32.IsIconic(hwnd):
+        if hwnd and user32.IsIconic(hwnd):
             self.hide()
             self.bot.panel_rect = None
             return
-        x, y, w, h = visible_rect(hwnd)
         dpr = self.screen().devicePixelRatio()
-        # centrado sobre la barra de título del juego (los ~38 px de arriba)
-        self.move(round((x + w / 2) / dpr - self.width() / 2), round((y + 2) / dpr))
+        if hwnd:                                          # centrado sobre la barra de título del juego
+            x, y, w, _ = visible_rect(hwnd)
+            self.move(round((x + w / 2) / dpr - self.width() / 2), round((y + 2) / dpr))
+        else:                                             # juego cerrado: arriba al centro de la pantalla
+            g = self.screen().availableGeometry()
+            self.move(g.center().x() - self.width() // 2, g.top() + 2)
         if not self.isVisible():
             self.show()
         g = self.geometry()
         self.bot.panel_rect = (g.x() * dpr, g.y() * dpr, (g.x() + g.width()) * dpr, (g.y() + g.height()) * dpr)
-        running = self.bot.toggle.running
-        self.b_start.setEnabled(not running)
-        self.b_pause.setEnabled(running)
