@@ -132,7 +132,7 @@ detector:
   kind: yolo               # none | color | yolo
   conf: 0.3                # lo dudoso (<0.4) se comprueba pasando la mira; si no se fija, se descarta
   max_det: 40              # máximo de enemigos por cuadro (en Isla Sandías hay muchos a la vez)
-  yolo_weights: models/sandias.pt   # Isla Sandías. Calabazas: models/best.pt con imgsz 800, conf 0.2, max_det 10
+  yolo_weights: models/sandias.pt   # Isla Sandías
   imgsz: 1280              # tamaño de inferencia (27 ms en la GTX 1650)
   min_box_px: 22           # cajas con el lado mayor menor que esto (a 1920) se ignoran: están fuera de alcance
   layer_ids: [0, 2, 4, 6]    # capas de YOLO a visualizar

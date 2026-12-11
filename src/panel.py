@@ -1,5 +1,5 @@
-"""Interfaz superpuesta: elegir tarea, movimiento y duración, e Iniciar / Pausar / Cerrar.
-Va sobre la barra de título del juego y NO roba el foco al hacer clic, así el juego sigue al frente. Por eso todo son
+"""Interfaz superpuesta: elegir tarea, movimiento y duración, Iniciar / Pausar / Cerrar y Grabar tu partida.
+Va translúcida en la esquina superior izquierda del juego y NO roba el foco al hacer clic, así el juego sigue al frente. Por eso todo son
 botones (un cuadro de texto necesitaría el foco). Mientras algo está en marcha se encoge a una sola fila."""
 import subprocess
 import sys
@@ -7,6 +7,7 @@ import threading
 import time
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .capture import find_hwnd
@@ -22,17 +23,22 @@ MOVE_HELP = {"quieto": "Solo mueve el mouse: no pulsa W/A/S/D.",
 MINUTES = [0, 15, 30, 60, 90, 120, 180, 240, 300]      # 0 = sin límite
 TRIES = [1, 5, 10, 25, 50, 100, 200, 500]
 SHUTDOWN_S = 120                                       # cuenta atrás del apagado, para poder cancelarlo
+REC_MAX_S, REC_FPS, REC_WAIT_S = 1800, 5, 3            # grabación: tope, cuadros por segundo y espera inicial
+REC_STOP = ROOT / "logs" / "control" / "parar_grabacion.flag"
+PANEL_BG = (20, 24, 32, 165)                           # fondo translúcido (RGBA)
+PANEL_TOP = 0.18                                       # altura (fracción del juego): justo debajo de la vida y la munición
 
 _STYLE = """
-QWidget#panel { background: rgb(20, 24, 32); }
-QLabel { color: #c8d0dc; font: 9pt 'Segoe UI'; }
-QPushButton { color: white; background: #313949; border: 0; border-radius: 6px; padding: 4px 10px; font: bold 9pt 'Segoe UI'; }
+QLabel { color: #e4e9f0; font: 9pt 'Segoe UI'; }
+QPushButton { color: white; background: rgba(60, 70, 90, 190); border: 0; border-radius: 6px; padding: 4px 10px; font: bold 9pt 'Segoe UI'; }
 QPushButton:hover { background: #3d475b; }
 QPushButton:checked { background: #2f6fd0; }
 QPushButton#start { background: #1f9d55; } QPushButton#start:hover { background: #27b866; }
 QPushButton#pause { background: #c98a12; } QPushButton#pause:hover { background: #e0a020; }
 QPushButton#close { background: #b3362f; } QPushButton#close:hover { background: #cf463e; }
-QPushButton:disabled { background: #444b58; color: #9aa3b2; }
+QPushButton#rec { background: #7a3fc4; } QPushButton#rec:hover { background: #9150e0; }
+QPushButton:disabled, QPushButton#start:disabled, QPushButton#pause:disabled, QPushButton#rec:disabled {
+    background: rgba(68, 75, 88, 150); color: #9aa3b2; }
 """
 
 
@@ -62,13 +68,15 @@ class ControlPanel(QWidget):
         self.meta_i, self.tries_i, self.min_i = 0, 0, 0
         self.left_s, self.last_tick = 0.0, time.time()
         self.enchant: subprocess.Popen | None = None
+        self.recorder: subprocess.Popen | None = None
+        self.rec_t0 = 0.0
         self.shutting_down = False
         self._compact = None
 
         self.setObjectName("panel")
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setAttribute(Qt.WA_StyledBackground)
+        self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(_STYLE)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(6, 4, 6, 4)
@@ -78,8 +86,9 @@ class ControlPanel(QWidget):
         self.b_start = self._button("▶ Iniciar", self.on_start, "start")
         self.b_pause = self._button("⏸ Pausar", self.on_pause, "pause")
         self.b_close = self._button("✕ Cerrar", self.on_close, "close")
+        self.b_rec = self._button("● Grabar", self.on_record, "rec")
         self.info = QLabel("")
-        for w in (self.b_start, self.b_pause, self.b_close, self.info):
+        for w in (self.b_start, self.b_pause, self.b_rec, self.b_close, self.info):
             top.addWidget(w)
         lay.addLayout(top)
 
@@ -116,6 +125,13 @@ class ControlPanel(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(100)
+
+    def paintEvent(self, _) -> None:
+        p = QPainter(self)                                # a mano: la hoja de estilos no pinta una ventana translúcida
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(*PANEL_BG))
+        p.drawRoundedRect(self.rect(), 10, 10)
 
     # ---- construcción ----
     def _button(self, text: str, slot, name: str = "") -> QPushButton:
@@ -203,11 +219,13 @@ class ControlPanel(QWidget):
         if self.enchanting():
             self.stop_enchant()
             self.bot.log("[PANEL] Encantador detenido")
+        self.stop_record()
         self.bot.toggle.running = False
         self.bot.log("[PANEL] Bot DETENIDO")
 
     def on_close(self) -> None:
         self.stop_enchant()
+        self.stop_record()
         self.bot.log("[PANEL] Cerrando el programa.")
         self.quit_cb()
 
@@ -219,22 +237,53 @@ class ControlPanel(QWidget):
             self.bot.log("[ENCANTAR] No encuentro la ventana del juego.")
             return
         self.bot.toggle.running = False
-        self.enchant = subprocess.Popen(
-            [sys.executable, "-X", "utf8", "-u", "-W", "ignore", str(ROOT / "scripts" / "encantar.py"),
-             "--meta", self.metas[self.meta_i], "--max", str(TRIES[self.tries_i])],
-            cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        threading.Thread(target=self._pump, args=(self.enchant,), daemon=True, name="encantar").start()
+        self.enchant = self._script("encantar.py", "--meta", self.metas[self.meta_i], "--max", str(TRIES[self.tries_i]))
+        threading.Thread(target=self._pump, args=(self.enchant, "ENCANTAR"), daemon=True, name="encantar").start()
 
-    def _pump(self, proc: subprocess.Popen) -> None:
+    def _script(self, name: str, *args: str) -> subprocess.Popen:
+        return subprocess.Popen(
+            [sys.executable, "-X", "utf8", "-u", "-W", "ignore", str(ROOT / "scripts" / name), *args],
+            cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+
+    def _pump(self, proc: subprocess.Popen, tag: str) -> None:
         for line in proc.stdout:
             if line.strip():
-                self.bot.log(f"[ENCANTAR] {line.rstrip()}")
+                self.bot.log(f"[{tag}] {line.rstrip()}")
                 self.bot.msg = line.strip()[:60]
-        self.bot.log(f"[ENCANTAR] Terminado (código {proc.wait()}).")
+        self.bot.log(f"[{tag}] Terminado (código {proc.wait()}).")
 
     def stop_enchant(self) -> None:
         if self.enchanting():
             self.enchant.kill()
+
+    # ---- grabar tu partida ----
+    def recording(self) -> bool:
+        return self.recorder is not None and self.recorder.poll() is None
+
+    def on_record(self) -> None:
+        """Empieza a grabar lo que haces tú; el mismo botón termina. El bot queda detenido mientras tanto."""
+        if self.recording():
+            self.stop_record()
+            return
+        if not find_hwnd(self.cfg["capture"]):
+            self.bot.log("[GRABAR] No encuentro la ventana del juego.")
+            return
+        self.bot.toggle.running = False
+        REC_STOP.parent.mkdir(parents=True, exist_ok=True)
+        REC_STOP.unlink(missing_ok=True)
+        self.recorder = self._script("capturar.py", str(REC_MAX_S), str(REC_FPS), str(REC_WAIT_S),
+                                     "--parar-si", str(REC_STOP))
+        self.rec_t0 = time.time() + REC_WAIT_S
+        threading.Thread(target=self._follow_record, args=(self.recorder,), daemon=True, name="grabar").start()
+
+    def stop_record(self) -> None:
+        if self.recording():
+            REC_STOP.write_text("1", encoding="utf-8")    # el grabador cierra sus archivos y sale solo
+
+    def _follow_record(self, proc: subprocess.Popen) -> None:
+        self._pump(proc, "GRABAR")
+        analysis = self._script("analizar_vuelo.py")       # resumen de la grabación recién hecha
+        self._pump(analysis, "ANÁLISIS")
 
     # ---- duración y apagado ----
     def count_time(self, now: float) -> None:
@@ -279,15 +328,24 @@ class ControlPanel(QWidget):
 
     def tick(self) -> None:
         self.count_time(time.time())
-        if self.enchanting():
-            self.bot.toggle.running = False               # la tecla "." no arranca el bot mientras se encanta
+        recording = self.recording()
+        if self.enchanting() or recording:
+            self.bot.toggle.running = False               # la tecla "." no arranca el bot mientras se encanta o graba
         running = self.bot.toggle.running
-        busy = running or self.enchanting()
+        busy = running or self.enchanting() or recording
+        self.b_rec.setText("■ Terminar grabación" if recording else "● Grabar")
+        self.b_rec.setEnabled(recording or not busy)
         self._layout_for(busy)
         self.b_start.setEnabled(not busy)
         self.b_pause.setEnabled(busy)
         timed = MINUTES[self.min_i] and self.task != "encantar" and running
-        self.info.setText(f"quedan {int(self.left_s // 60)}:{int(self.left_s % 60):02d}" if timed else "")
+        text = f"quedan {int(self.left_s // 60)}:{int(self.left_s % 60):02d}" if timed else ""
+        if recording:
+            t = time.time() - self.rec_t0
+            text = f"empieza en {-t:.0f} s" if t < 0 else f"grabando {int(t // 60)}:{int(t % 60):02d}"
+        if text != self.info.text():
+            self.info.setText(text)
+            self.adjustSize()
 
         hwnd = find_hwnd(self.cfg["capture"])
         if hwnd and user32.IsIconic(hwnd):
@@ -295,12 +353,12 @@ class ControlPanel(QWidget):
             self.bot.panel_rect = None
             return
         dpr = self.screen().devicePixelRatio()
-        if hwnd:                                          # centrado sobre la barra de título del juego
-            x, y, w, _ = visible_rect(hwnd)
-            self.move(round((x + w / 2) / dpr - self.width() / 2), round((y + 2) / dpr))
-        else:                                             # juego cerrado: arriba al centro de la pantalla
+        if hwnd:                                          # esquina superior izquierda del juego
+            x, y, _, h = visible_rect(hwnd)
+            self.move(round((x + 8) / dpr), round((y + h * PANEL_TOP) / dpr))
+        else:                                             # juego cerrado: esquina superior izquierda de la pantalla
             g = self.screen().availableGeometry()
-            self.move(g.center().x() - self.width() // 2, g.top() + 2)
+            self.move(g.left() + 8, g.top() + 8)
         if not self.isVisible():
             self.show()
         g = self.geometry()

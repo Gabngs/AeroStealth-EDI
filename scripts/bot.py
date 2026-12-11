@@ -46,6 +46,7 @@ def main() -> None:
 
     def on_exit() -> None:
         panel.stop_enchant()
+        panel.stop_record()
         bot.shutdown()
 
     start_exit_watch(cfg["controls"].get("exit_key", "plus"), on_exit=on_exit, log=bot.log,

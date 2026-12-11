@@ -1,5 +1,6 @@
 """Graba cuadros del juego y tus controles mientras juegas TÚ. No mueve el mouse ni pulsa teclas.
-Uso: python scripts/capturar.py [segundos=180] [fps=5] [espera=10]
+Uso: python scripts/capturar.py [segundos=180] [fps=5] [espera=10] [--parar-si ARCHIVO]
+Con --parar-si termina antes, en cuanto exista ese archivo (lo usa el botón Grabar de la interfaz).
 Un pitido agudo marca el inicio (tras la espera) y dos graves el final.
 
 Salida en data/raw/<fecha_hora>/:
@@ -35,14 +36,14 @@ from src.input_recorder import HOTKEY_ID, InputRecorder  # noqa: E402
 user32 = ctypes.windll.user32
 
 
-def record(cfg: dict, out: Path, secs: float, fps: float, elapsed_ms) -> None:
+def record(cfg: dict, out: Path, secs: float, fps: float, elapsed_ms, stop: Path | None = None) -> None:
     """Hilo de captura: guarda cuadros y su estado durante `secs` segundos."""
     cap = ScreenCapture(cfg["capture"])
     pt = wintypes.POINT()
     n, locked_n, nxt = 0, 0, time.time()
     winsound.Beep(1400, 300)
     with (out / "estado.jsonl").open("w", encoding="utf-8") as fh:
-        while elapsed_ms() < secs * 1000:
+        while elapsed_ms() < secs * 1000 and not (stop and stop.exists()):
             time.sleep(max(0.0, nxt - time.time()))
             nxt = max(nxt + 1.0 / fps, time.time())
             try:
@@ -67,6 +68,7 @@ def record(cfg: dict, out: Path, secs: float, fps: float, elapsed_ms) -> None:
 def main() -> None:
     args = [float(a) for a in sys.argv[1:4]]
     secs, fps, wait = args + [180.0, 5.0, 10.0][len(args):]
+    stop = Path(sys.argv[sys.argv.index("--parar-si") + 1]) if "--parar-si" in sys.argv else None
     cfg = load_config()
     out = ROOT / "data" / "raw" / time.strftime("%Y%m%d_%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
@@ -88,7 +90,7 @@ def main() -> None:
     if not admin:
         print("Aviso: sin administrador no se registran teclas ni mouse sobre el juego (las imágenes sí).", flush=True)
 
-    th = threading.Thread(target=record, args=(cfg, out, secs, fps, elapsed_ms), daemon=True)
+    th = threading.Thread(target=record, args=(cfg, out, secs, fps, elapsed_ms, stop), daemon=True)
     watch = QTimer(interval=200)
 
     def finish() -> None:

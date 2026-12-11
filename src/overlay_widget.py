@@ -72,14 +72,15 @@ class BotOverlay(QWidget):
             p.drawEllipse(c, 34, 34)
             if tgt and s["active"]:
                 p.drawLine(c, QPointF(tgt[0] * sx, tgt[1] * sy))
-        # cartel de estado, arriba al centro
+        # cartel de estado, abajo a la derecha (encima de la barra de botones del juego)
         on = s["active"]
-        w, x0 = 380, (self.width() - 380) / 2
+        w = 380
+        x0, y0 = self.width() - w - 12, self.height() - 52 - 70
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 150, 70, 210) if on else QColor(150, 40, 40, 210))
-        p.drawRoundedRect(QRectF(x0, 100, w, 52), 10, 10)
+        p.drawRoundedRect(QRectF(x0, y0, w, 52), 10, 10)
         p.setPen(QColor(255, 255, 255))
         p.setFont(QFont("Segoe UI", 12, QFont.Bold))
-        p.drawText(QRectF(x0, 102, w, 26), Qt.AlignCenter, "● BOT ACTIVO" if on else "■ BOT DETENIDO  (pulsa el botón)")
+        p.drawText(QRectF(x0, y0 + 2, w, 26), Qt.AlignCenter, "● BOT ACTIVO" if on else "■ BOT DETENIDO  (pulsa el botón)")
         p.setFont(QFont("Segoe UI", 9))
-        p.drawText(QRectF(x0, 128, w, 22), Qt.AlignCenter, f"{s['msg']}   ·   {s['fps']:.0f} fps")
+        p.drawText(QRectF(x0, y0 + 28, w, 22), Qt.AlignCenter, f"{s['msg']}   ·   {s['fps']:.0f} fps")

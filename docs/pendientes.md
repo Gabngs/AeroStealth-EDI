@@ -3,28 +3,14 @@
 Leer con Claude al empezar la sesión: «lee `docs/pendientes.md` y vamos en orden». Todo lo de aquí necesita el juego
 abierto. Reemplaza a las guías y planes anteriores (siguen en el historial de git, commit `170a49a`).
 
-## 0. Primero: limpiar datos que ya no se usan
+## Prioridad actual (11-dic-2026): B-Gear
 
-Claude, al leer este documento:
+El A-Gear queda en pausa: los puntos 1 a 4 no se trabajan por ahora. Seguir por el punto 5.
 
-1. Haz un inventario de `data/`, `models/` y `logs/` con el tamaño de cada carpeta o archivo.
-2. Comprueba cuáles se usan hoy (`detector.yolo_weights` en `config.yaml` y las rutas de `scripts/` y `src/`).
-3. Muéstrale al usuario la lista de lo que borrarías y por qué, y **borra solo cuando lo confirme**. Estas carpetas
-   están en `.gitignore`: lo borrado no se recupera.
-4. Si un script solo servía para un dataset borrado, propón borrarlo también.
+## 0. Limpieza de datos: hecha el 11-dic-2026
 
-Punto de partida (verificar en esa PC):
-
-| Qué | Para qué era | Propuesta |
-|---|---|---|
-| `models/sandias.pt` | detector que usa `config.yaml` hoy | conservar |
-| `data/sandias/` | recortes y etiquetas para reentrenar `sandias.pt` | conservar mientras se use YOLO |
-| `models/best.pt` | detector de calabazas | borrar si ya no se farmea ese mapa |
-| `models/sandias_v1.pt`, `sandias_v2.pt` | versiones anteriores | borrar |
-| `data/propuestas/`, `data/boot_set/`, `data/auto/`, `data/auto2/`, `data/train_set/` | dataset de calabazas (`bootstrap_calabazas.py`, `build_dataset.py`, `autolabel.py`, `train_auto.py`) | borrar junto con esos scripts |
-| `data/raw/` | grabaciones de sesiones | borrar las antiguas; guardar alguna reciente para probar el punto 3 |
-| `data/labeled/` | correcciones hechas en la interfaz de etiquetado | preguntar |
-| `logs/traza/`, `logs/afk/`, `logs/dist_crops/`, `logs/sesion_*.log`, `logs/etapas/` | registros | borrar los antiguos |
+Se borraron 24,5 GB (casi todo `logs/traza/`), el dataset y modelo de calabazas, las versiones viejas del detector y
+sus cuatro scripts. Quedan `models/sandias.pt`, `data/sandias/` y la grabación del B-Gear.
 
 ## 1. Probar lo implementado el 2026-12-10 (probado solo con simulaciones)
 
@@ -125,6 +111,33 @@ Son pocas acciones y no necesita fijar objetivos ni la lógica de Siege.
 **Enfoque decidido:** guiar los giros con **tiempos de vuelo y enemigos detectados en pantalla**. No depender del radar:
 se ve pequeño y confuso a la resolución del juego, incluso para el usuario.
 
+### Cómo grabar el farmeo
+
+1. Entrar con el B-Gear y colocarse donde se farmea.
+2. En la interfaz, pulsar **● Grabar**. Pitido agudo = empieza (a los 3 s). Al acabar, **■ Terminar grabación**
+   (dos pitidos graves).
+3. Farmear normal, sin cambiar de ventana. Incluir: activar el bombardeo, varias vueltas completas, una recarga y, si se
+   puede, acercarse al borde hasta que salga «OUT OF FLYING AREA».
+4. Al terminar se analiza sola (`scripts/analizar_vuelo.py`) y deja en la carpeta de la grabación `resumen.txt` (teclas, clic derecho, giros y
+   rectas), `tramos.csv` y las hojas de cuadros `hoja_NN.jpg`.
+
+Conviene grabar 2 o 3 veces para separar lo que es costumbre de lo que fue casualidad.
+
+### Lo medido en la primera grabación (`data/raw/20261210_231708`, 6 min en Isla Sandías)
+
+- Clic derecho apretado casi sin soltar (94 %).
+- `s` apretada el 57 % del tiempo; espacio (turbo) el 20 %, en toques de ~1,3 s.
+- Giros con `a`/`d` de ~1,2-1,4 s más correcciones cortas con el mouse. Entre los s 120 y 165 voló solo con mouse y `s`.
+- Munición avanzada: de 4965 a 393 en 336 s (~14 por segundo). No se grabó ninguna recarga.
+- Buffs una vez: tab, tab, 5, 6 (duran 5 min).
+- Vida completa (17988) en todos los cuadros revisados.
+- Arriba a la derecha salen las coordenadas `X: Y:`; la zona recorrida fue aprox. X 145-170, Y 110-155. El OCR de
+  Windows no las lee bien (11 de 342): hay que leerlas por plantillas de dígitos, como la distancia.
+- `models/sandias.pt` sí detecta desde el aire (3 o más enemigos en el 85 % de 61 cuadros, conf 0,3).
+
+**Conclusión: viable.** Primera versión: mantener clic derecho, volar con `s` y giros cortos, y volver hacia el centro
+cuando las coordenadas se salgan de la zona. Riesgo principal: chocar con el hotel, los cerros o el pingüino.
+
 ### Qué hace falta (en casa)
 
 - Capturas del usuario: la mira de bombardeo en el suelo, con enemigos debajo y sin ellos; el HUD completo del
@@ -162,8 +175,7 @@ se ve pequeño y confuso a la resolución del juego, incluso para el usuario.
   morir el fijado el juego fija solo al siguiente. Con Siege activo shift no suelta la mira: apagarlo antes.
 - **Fijado:** flechas verdes + barra de vida arriba. La barra sigue aunque el enemigo salga de cámara.
 - **Rango estándar (A-Gear):** 1350; el número bajo el anillo es la distancia.
-- **Entrenar Sandías:** `py scripts/train_sandias.py` (`--revisar` dibuja las cajas). Calabazas: `models/best.pt`,
-  `imgsz: 800`, `conf: 0.2`, `max_det: 10`.
+- **Entrenar Sandías:** `py scripts/train_sandias.py` (`--revisar` dibuja las cajas).
 - **Etiquetado:** clases `enemigo` y `drop`; caja ajustada; no etiquetar lo que no se distingue; guardar también
   cuadros sin enemigos.
 - **Rendimiento de referencia (Sandías):** usuario ~34 muertes/min, bot 31-33.
