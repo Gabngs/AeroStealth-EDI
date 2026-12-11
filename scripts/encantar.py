@@ -1,4 +1,5 @@
-"""Encantador automático del Laboratorio: quita prefijo/sufijo y los vuelve a tirar hasta sacar Legend of Legend.
+"""Encantador automático del Laboratorio: quita prefijo/sufijo y los vuelve a tirar hasta cumplir la meta.
+El arma (por UID) y las cartas se fijan antes con la interfaz (scripts/encantar_ui.py) o con --capturar.
 Uso (como administrador, con el Laboratorio abierto):
   python scripts/encantar.py --max 1           # prueba con un solo intento
   python scripts/encantar.py --max 200         # bucle; parada: botón lateral del mouse (XBUTTON2) o Legend of Legend
@@ -18,27 +19,59 @@ ctypes.windll.shcore.SetProcessDpiAwareness(2)
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
+from src import catalogo  # noqa: E402
 from src.capture import ScreenCapture, find_hwnd  # noqa: E402
 from src.config import ROOT, load_config  # noqa: E402
 from src.killswitch import start_killswitch  # noqa: E402
 from src.mouse import click, double_click, glide_to  # noqa: E402
 from src.ocr import read_lines
-from src.metas import done, parts_to_reroll
-from src.tooltip import read_weapon  # noqa: E402
+from src.metas import done, parts_to_reroll, stats_fail
+from src.tooltip import read_weapon, weapon_under  # noqa: E402
 
 u = ctypes.windll.user32
 REF_W, REF_H = 1920, 1080
-TITLES = {"rem_prefix": "Prefix Removal Card", "rem_suffix": "Suffix Removal Card",
-          "gamble_prefix": "Prefix Advanced Aero Gamble", "gamble_suffix": "Suffix Advanced Aero Gamble"}
+LABEL = cv2.imread(str(ROOT / "assets" / "capacidad.png"), cv2.IMREAD_GRAYSCALE)
+SELECTION = ROOT / "assets" / "encantar" / "seleccion.json"
+POSITIONS = ROOT / "assets" / "encantar" / "casillas.json"          # dónde está cada objeto (lo escribe solo este script)
 
 
-def _sim(a: str, b: str) -> float:
-    return difflib.SequenceMatcher(None, a.lower().replace(" ", ""), b.lower().replace(" ", "")).ratio()
+def load_positions() -> dict:
+    try:
+        return {k: tuple(v) for k, v in json.loads(POSITIONS.read_text(encoding="utf-8")).items()}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_selection() -> dict:
+    try:
+        return json.loads(SELECTION.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_selection(sel: dict) -> None:
+    SELECTION.parent.mkdir(parents=True, exist_ok=True)
+    SELECTION.write_text(json.dumps(sel, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def same_card(want: str, got: str) -> bool:
+    """¿El título leído es el de la carta esperada? Prefijo/sufijo y quitar/gamble deben coincidir sí o sí."""
+    a, b = (re.sub(r"[^a-z]", "", t.lower()) for t in (want, got))
+    if any((word in a) != (word in b) for word in ("prefix", "suffix", "gamble", "armor")):
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
 
 
 class Lab:
+    probe = False                      # --probar: carga el Laboratorio y NO pulsa ✓
+
     def __init__(self, cfg: dict):
         self.c = cfg["encantar"]
+        sel = load_selection()
+        self.weapon = sel.get("weapon") or {}
+        self.titles = {k: v for k, v in (sel.get("cards") or {}).items() if v}
+        self.cells = load_positions()
+        self.origin = self.c["grid"]["x"], self.c["grid"]["y"]
         self.cap = ScreenCapture(cfg["capture"])
         self.hwnd = find_hwnd(cfg["capture"])
         if not self.hwnd:
@@ -67,59 +100,92 @@ class Lab:
         raise RuntimeError("sin captura")
 
     def park(self) -> None:
-        glide_to(*self.to_screen(self.c["parked"]), 0.4)
-        time.sleep(0.5)
+        glide_to(*self.to_screen(self.c["parked"]), 0.15)
+        time.sleep(0.15)
 
     # --- inventario: casillas ---
+    def locate(self, fr) -> None:
+        """Ubica el inventario por la palabra 'Capacidad' (cambia de sitio según haya Laboratorio o no).
+        Comparación de píxeles: exacta al píxel y casi instantánea."""
+        white = ((fr[..., :3].min(axis=2) > 150) * 255).astype(np.uint8)
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(white, LABEL, cv2.TM_CCOEFF_NORMED))
+        if score < 0.8:
+            raise RuntimeError("No veo el inventario (¿está abierto y sin nada encima?).")
+        self.origin = x + 15, y + 28
+
+    def require_lab(self) -> None:
+        self.park()
+        fr = self.frame()
+        self.locate(fr)
+        lines = read_lines(fr)
+        cx, cy = self.c["lab"]["check"]
+        if not any("spi" in l["text"].lower() and abs(l["x"] - (cx - 172)) < 30 and abs(l["y"] - (cy - 3)) < 30
+                   for l in lines):
+            raise RuntimeError("Abre el Laboratorio en su posición normal; sin él no hago nada.")
+
     def cell_center(self, col: int, row: int) -> tuple[int, int]:
-        g = self.c["grid"]
-        return g["x"] + col * g["pitch"], g["y"] + row * g["pitch"]
+        pitch = self.c["grid"]["pitch"]
+        return self.origin[0] + col * pitch, self.origin[1] + row * pitch
 
     def cell_empty(self, frame, col: int, row: int) -> bool:
         cx, cy = self.cell_center(col, row)
         return float(frame[cy - 12:cy + 12, cx - 12:cx + 12, :3].std()) < 12     # casilla vacía = fondo liso
 
-    def title_at(self, col: int, row: int, want: str):
-        """Pasa el mouse por la casilla y devuelve el texto del tooltip si su título es `want` (leído con OCR)."""
-        cx, cy = self.cell_center(col, row)
-        sx, sy = self.to_screen((cx, cy))
-        glide_to(sx, sy, 0.25)
-        time.sleep(0.45)                                   # el tooltip tarda un instante en salir
-        fr = self.frame()
-        if want == "weapon":
-            return read_weapon(fr, self.c["base_name"]) is not None
-        roi = fr[480:1040, max(cx - 10, 0):cx + 640]
-        # Prefix/Suffix se parecen mucho (0.82-0.88): gana el título más parecido de los cuatro y debe ser el buscado
-        best = max(((_sim(l["text"], t), k) for l in read_lines(roi) for k, t in TITLES.items()), default=(0, None))
-        return best[1] == want and best[0] >= 0.9
+    def read_at(self, ref: tuple[int, int], timeout: float = 1.2) -> dict | None:
+        """Pasa el mouse por ese punto y devuelve el arma fijada en cuanto su tooltip se pueda leer."""
+        glide_to(*self.to_screen(ref), 0.15)
+        end = time.time() + timeout
+        while True:
+            time.sleep(0.12)
+            w = read_weapon(self.frame(), self.weapon["base"], near=ref)
+            if w and w["uid"] == self.weapon["uid"]:
+                return w
+            if time.time() > end:
+                return None
+
+    def is_my_weapon(self, col: int, row: int) -> bool:
+        return self.read_at(self.cell_center(col, row)) is not None
 
     def cell_icon(self, frame, col: int, row: int) -> np.ndarray:
         cx, cy = self.cell_center(col, row)
-        return frame[cy - 13:cy + 3, cx - 13:cx + 9, :3]     # parte alta-izquierda: la cifra de cantidad va abajo a la derecha
+        return frame[cy - 2:cy + 14, cx - 13:cx + 13, :3]    # mitad baja: la cantidad va ARRIBA y cambia
 
     def _tpl_path(self, name: str) -> Path:
         return ROOT / self.c["templates"] / f"{name}.png"
 
-    def find(self, name: str):
-        """Casilla del ítem. Si ya conozco su icono, solo confirmo con el tooltip las casillas más parecidas;
-        si no lo encuentro así (o no hay icono aún), recorro el inventario leyendo tooltips y aprendo el icono."""
-        g = self.c["grid"]
+    def _icon_diff(self, fr, cr: tuple[int, int], tpl) -> float:
+        icon = self.cell_icon(fr, *cr)
+        if tpl is None or icon.shape != tpl.shape:
+            return 1.0
+        return float(np.abs(icon.astype(np.int16) - tpl.astype(np.int16)).mean() / 255)
+
+    def look(self) -> np.ndarray:
+        """Aparta el mouse, captura y ubica el inventario."""
         self.park()
         fr = self.frame()
+        self.locate(fr)
+        return fr
+
+    def find(self, name: str, fr=None):
+        """Casilla del ítem, reconocida por el icono guardado al fijarlo. Nunca recorre todo el inventario.
+        Las cartas no necesitan tooltip; el arma se confirma por UID."""
+        g = self.c["grid"]
+        fr = self.look() if fr is None else fr
+        path = self._tpl_path(name)
+        tpl = cv2.imread(str(path)) if path.exists() else None
+        if tpl is None:
+            return None
+        last = self.cells.get(name)
         cells = [(c, r) for r in range(g["rows"]) for c in range(g["cols"]) if not self.cell_empty(fr, c, r)]
-        tpl = cv2.imread(str(self._tpl_path(name)))
-        tried = set()
-        if tpl is not None:
-            scored = sorted(((float(np.abs(self.cell_icon(fr, c, r).astype(np.int16) - tpl.astype(np.int16)).mean() / 255), (c, r))
-                             for c, r in cells if self.cell_icon(fr, c, r).shape == tpl.shape))
-            for d, cr in scored[:self.c["candidates"]]:
-                if d > self.c["match_threshold"]:
-                    break
-                tried.add(cr)
-                if self.title_at(*cr, name):
-                    return self._found(name, cr, fr)
-        for cr in cells:                      # respaldo: todas las demás, por orden de lectura
-            if cr not in tried and self.title_at(*cr, name):
+        ranked = sorted(cells, key=lambda cr: (round(self._icon_diff(fr, cr, tpl), 3), cr != last))
+        if name != "weapon":
+            diffs = [self._icon_diff(fr, cr, tpl) for cr in ranked[:2]]
+            ok = diffs and diffs[0] < self.c["card_threshold"] and (len(diffs) < 2 or diffs[1] - diffs[0] > 0.02)
+            return ranked[0] if ok else None
+        first = [last] if last in cells else []
+        first += [cr for cr in ranked if cr != last and self._icon_diff(fr, cr, tpl) <= self.c["match_threshold"]]
+        for cr in first[:self.c["candidates"]]:
+            if self.is_my_weapon(*cr):
                 return self._found(name, cr, fr)
         return None
 
@@ -127,33 +193,132 @@ class Lab:
         path = self._tpl_path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(path), self.cell_icon(fr, *cr))      # aprende/refresca el icono con la casilla confirmada
+        self.cells[name] = cr
+        POSITIONS.write_text(json.dumps(self.cells), encoding="utf-8")
         return cr
 
-    def dbl(self, name: str) -> None:
-        pos = self.find(name)
-        if pos is None:
-            raise RuntimeError(f"No veo {name} en el inventario (¿se acabó, o está en otra página del inventario?).")
-        double_click(*self.to_screen(self.cell_center(*pos)))
-        time.sleep(0.6)
+    def remember_under_mouse(self, name: str, x: float, y: float) -> bool:
+        """Al fijar: guarda la casilla señalada y su icono (con el mouse ya apartado)."""
+        g = self.c["grid"]
+        self.park()
+        fr = self.frame()
+        self.locate(fr)
+        cr = round((x - self.origin[0]) / g["pitch"]), round((y - self.origin[1]) / g["pitch"])
+        if not (0 <= cr[0] < g["cols"] and 0 <= cr[1] < g["rows"]):
+            return False
+        self._found(name, cr, fr)
+        return True
 
     def check(self) -> None:
-        click(*self.to_screen(self.c["lab"]["check"]))
+        click(*self.to_screen(self.c["lab"]["check"]), duration=0.15)
         time.sleep(self.c["wait_apply"])
 
-    def step(self, *cards: str) -> None:
-        self.dbl("weapon")
-        for c in cards:
-            self.dbl(c)
+    def step(self, *cards: str) -> dict | None:
+        """Arma + una o dos cartas (prefijo y sufijo caben juntas) -> ✓ aplica -> leer en Final -> ✓ devuelve.
+        Devuelve lo leído en Final, o None si no se pudo (entonces se lee en el inventario)."""
+        fr = self.look()
+        found = {name: self.find(name, fr) for name in (*cards, "weapon")}     # todo localizado antes de tocar nada
+        missing = [self.titles.get(n, "el arma") for n, pos in found.items() if pos is None]
+        if missing:
+            raise RuntimeError(f"No veo {', '.join(missing)} (¿se acabó? si no, fíjalo otra vez).")
+        for name in ("weapon", *cards):
+            double_click(*self.to_screen(self.cell_center(*found[name])), duration=0.15)
+            time.sleep(0.25)
+        self.verify_loaded(cards)         # si algo no cuadra se detiene SIN pulsar ✓
+        if self.probe:
+            raise RuntimeError("PRUEBA CORRECTA: está lo esperado y no pulsé ✓. Pulsa ✗ en el Laboratorio.")
         self.check()      # encanta
+        w = self.read_final()
+        self.snapshot("despues")
         self.check()      # devuelve el arma al inventario
+        return w
+
+    def snapshot(self, label: str) -> str:
+        """Guarda la pantalla en logs/encantar_pasos (las 40 últimas) para poder revisar qué pasó."""
+        folder = ROOT / "logs" / "encantar_pasos"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{time.strftime('%Y%m%d_%H%M%S')}_{label}.png"
+        cv2.imwrite(str(path), self.frame()[..., :3])
+        for old in sorted(folder.glob("*.png"))[:-40]:
+            old.unlink()
+        return path.name
+
+    def slot_title(self, pos) -> str | None:
+        """Tooltip de una casilla del Laboratorio: None = vacía; '' = hay algo que no es una carta reconocible."""
+        glide_to(*self.to_screen(pos), 0.15)
+        end = time.time() + 0.9
+        while True:
+            time.sleep(0.15)
+            x0 = max(int(pos[0]) - 320, 0)
+            lines = read_lines(self.frame()[150:1080, x0:int(pos[0]) + 440])
+            cards = [l for l in lines if re.search(r"card|gamble|removal", l["text"], re.I)
+                     and "sacaste" not in l["text"].lower()]
+            if cards:
+                return min(cards, key=lambda l: l["y"])["text"]
+            if time.time() > end:
+                return "" if any(re.search(r"precio|transacc|armor type|^tipo", l["text"], re.I) for l in lines) else None
+
+    def verify_loaded(self, cards) -> None:
+        """Antes de ✓: en Equipment está MI objeto, en Addition exactamente las cartas pedidas y Upgrade vacío."""
+        lab = self.c["lab"]
+        wrong = []
+        if self.read_at(tuple(lab["equipment"])) is None:
+            wrong.append("no confirmo tu objeto en Equipment")
+        upgrade = self.slot_title(lab["upgrade"])
+        if upgrade is not None:
+            wrong.append(f"hay algo en Upgrade ({upgrade or 'sin identificar'})")
+        found = [t for t in (self.slot_title(p) for p in lab["addition"]) if t is not None]
+        print(f"  en el Laboratorio: {found or 'ninguna carta'}")
+        pending = [self.titles[c] for c in cards]
+        for title in found:
+            match = next((w for w in pending if same_card(w, title)), None)
+            if match is None:
+                wrong.append(f"hay una carta que no pedí: {title or 'sin identificar'}")
+            else:
+                pending.remove(match)
+        wrong += [f"falta {w}" for w in pending]
+        shot = self.snapshot("antes")
+        if wrong:
+            raise RuntimeError(f"NO pulso ✓: {'; '.join(wrong)}. Revisa el Laboratorio y pulsa ✗. (captura {shot})")
+
+    def read_final(self) -> dict | None:
+        return self.read_at(tuple(self.c["lab"]["final"]), timeout=3.0)      # en cuanto aparece, sin esperas fijas
 
     def read(self) -> dict | None:
         pos = self.find("weapon")
-        if pos is None:
+        return None if pos is None else self.read_at(self.cell_center(*pos))
+
+    def review(self) -> None:
+        """Deja el mouse sobre el objeto, guarda la captura del tooltip y pide al usuario que mire."""
+        w = self.read()
+        shot = ROOT / "logs" / f"revisar_{time.strftime('%Y%m%d_%H%M%S')}.png"
+        shot.parent.mkdir(exist_ok=True)
+        cv2.imwrite(str(shot), self.frame()[..., :3])
+        print("¡Salieron los nombres! Mira el tooltip: ¿trae el bono que marcaste?")
+        print("Si NO lo trae, pulsa «No trae el bono: seguir». Si lo trae, ya está.")
+        print(f"Captura guardada en logs/{shot.name}" + ("" if w else " (no pude abrir el tooltip: míralo tú)"))
+        print("REVISAR")
+
+    def capture_under_mouse(self, kind: str) -> dict | None:
+        """Lee el tooltip del objeto que está bajo el mouse (para fijar el arma o una carta)."""
+        p = wintypes.POINT()
+        u.GetCursorPos(ctypes.byref(p))
+        x, y = self.to_ref(p.x, p.y)
+        fr = self.frame()
+        if kind == "weapon":
+            w = weapon_under(fr, x, y)
+            data = w if w and w["uid"] and w["base"] else None
+        else:
+            data = self._card_title(fr, x)
+        if data and not self.remember_under_mouse(kind, x, y):
             return None
-        glide_to(*self.to_screen(self.cell_center(*pos)), 0.3)
-        time.sleep(0.8)   # el tooltip tarda un instante
-        return read_weapon(self.frame(), self.c["base_name"])
+        return data
+
+    def _card_title(self, fr, x: float) -> dict | None:
+        roi = fr[480:1040, max(int(x) - 10, 0):int(x) + 640]
+        found = [l for l in read_lines(roi) if re.search(r"card|gamble|removal", l["text"], re.I)
+                 and "sacaste" not in l["text"].lower()]
+        return {"title": min(found, key=lambda l: l["y"])["text"]} if found else None
 
 
 def _arg(flag: str, default=None):
@@ -177,6 +342,18 @@ def _goal(cfg: dict) -> dict:
     return g
 
 
+def readable(goal: dict, w: dict | None) -> bool:
+    """Sin una lectura segura no se gasta nada: se detiene."""
+    if w is None:
+        print("No pude leer el tooltip del arma; me detengo.")
+        return False
+    bad = [k for k in (goal.get("stats") or {}) if w["stats"].get(k) is None]
+    if bad:
+        print(f"No pude leer {', '.join(bad)} en el tooltip; me detengo para no quitar un fix bueno.")
+        return False
+    return True
+
+
 def _log_catalog(w: dict, seen: set) -> None:
     """Apunta qué números da cada combinación prefijo/sufijo (assets/encantar/catalogo.jsonl)."""
     key = (w["prefix"], w["suffix"], json.dumps(w["stats"], sort_keys=True))
@@ -191,38 +368,103 @@ def _log_catalog(w: dict, seen: set) -> None:
 
 def main() -> None:
     cfg = load_config()
+    if "--capturar" in sys.argv:
+        kind, lab = _arg("--capturar"), Lab(cfg)
+        for s in range(5, 0, -1):
+            print(f"Pon el mouse sobre el objeto y no lo muevas… {s}")
+            time.sleep(1)
+        print("CAPTURA " + json.dumps({"kind": kind, "data": lab.capture_under_mouse(kind)}, ensure_ascii=False))
+        return
     goal = _goal(cfg)
     if not (goal.get("prefix") or goal.get("suffix") or goal.get("stats")):
         raise SystemExit("Meta vacía: usa --meta o --prefijo/--sufijo/--stat.")
     print("Meta:", goal)
     lab = Lab(cfg)
-    max_n = int(_arg("--max", 1))
+    if not lab.weapon.get("uid"):
+        raise SystemExit("Primero fija el arma (interfaz: botón «Fijar arma»).")
+    print(f"Arma fijada: {lab.weapon['base']}  UID {lab.weapon['uid']}")
+    max_n = int(_arg("--max", 1)) or 10 ** 6            # 0 = hasta encontrarlo (o quedarse sin cartas)
+    names = catalogo.all_names()
     start_killswitch("xbutton2")
     seen: set = set()
+    share = {part: {"stats": dict(re.fullmatch(r"(\w+)((?:>=|<=)-?\d+)", sys.argv[i + 1]).groups()
+                                  for i, a in enumerate(sys.argv) if a == f"--parte-{es}")}
+             for part, es in (("prefix", "prefijo"), ("suffix", "sufijo"))}      # lo que debe dar cada parte sola
+    lab.require_lab()
+    if "--probar" in sys.argv:
+        lab.probe = True
+        part = "prefix" if goal.get("prefix") else "suffix"
+        print("Prueba: cargo tu objeto y la carta de quitar, sin pulsar ✓.")
+        lab.step(f"rem_{part}")
+        return
+    manual = [{"prefijo": "prefix", "sufijo": "suffix"}[sys.argv[i + 1]]     # bonos que solo puede ver el usuario
+              for i, a in enumerate(sys.argv) if a == "--revisar"]
+    discard = "--descartar" in sys.argv     # el usuario ya miró lo que hay ahora y no traía el bono
+    checked, previous, same, w = False, None, 0, None
+    known = None                            # parte que ya comprobé que trae su bono
     for i in range(1, max_n + 1):
-        w = lab.read()
-        if w is None:
-            print("No pude leer el tooltip del arma; me detengo.")
+        w = w or lab.read()                 # normalmente ya viene leída de la casilla Final
+        if not readable(goal, w):
             return
         _log_catalog(w, seen)
         print(f"[{i}] {w['prefix'] or '-'} / {w['suffix'] or '-'}  {w['stats']}")
-        ok, why = done(goal, w)
-        if ok:
-            print("¡META CUMPLIDA! Detenido.")
+        met = done(goal, w, names)[0]
+        rejected, discard = met and discard and bool(manual), False
+        if met and not rejected:
+            if manual:
+                lab.review()
+            else:
+                print("¡META CUMPLIDA! Detenido.")
             return
-        parts = parts_to_reroll(goal, w)
-        if not parts:
-            print("Los nombres son los pedidos pero los números no cumplen:", "; ".join(why))
-            print("Detenido (esa combinación siempre da los mismos números; cambia la meta).")
+        state = (w["prefix"], w["suffix"], str(w["stats"]))
+        same, previous = (same + 1 if state == previous else 0), state
+        if same >= 9:
+            print("El arma no cambia tras 10 intentos: el Laboratorio no está aplicando. Detenido.")
             return
-        remove = [f"rem_{k}" for k in parts if w[k]]
-        if remove:
-            lab.step(*remove)
-        lab.step(*[f"gamble_{k}" for k in parts])
-    w = lab.read()
+        parts = parts_to_reroll(goal, w, names)
+        if known in parts:
+            known = None
+        if rejected:
+            parts, known = list(manual), None
+        elif not parts:                     # los dos nombres están, pero no el total
+            split = [k for k in share if share[k]["stats"]]
+            if known:
+                parts = ["suffix" if known == "prefix" else "prefix"]
+            elif split:
+                parts = split[:1]           # quito uno; abajo se comprueba si el que queda trae su bono
+            else:
+                print("Salieron los dos nombres pero no el bono completo y no sé cuál lo tiene. Detenido: decide tú.")
+                return
+        if not checked:                     # antes de gastar nada: están las cartas
+            wanted = [k for k in ("prefix", "suffix") if goal.get(k)] or ["prefix", "suffix"]
+            needed = [f"rem_{k}" for k in wanted] + [f"gamble_{k}" for k in wanted]
+            for card in needed:
+                if card not in lab.titles or lab.find(card) is None:
+                    print(f"No veo la carta {lab.titles.get(card, card)}: fíjala otra vez. No gasto nada.")
+                    return
+            checked = True
+        removals = [f"rem_{k}" for k in parts if w[k]]
+        after = lab.step(*removals) if removals else w        # prefijo y sufijo a la vez si hacen falta
+        kept = [k for k in ("prefix", "suffix") if k not in parts]
+        if len(kept) == 1 and kept[0] != known and share[kept[0]]["stats"]:      # lo que se queda, ¿trae su bono?
+            w = after or lab.read()
+            if not readable(share[kept[0]], w):
+                return
+            if stats_fail(share[kept[0]], w):
+                print(f"{w[kept[0]]} salió sin el bono: también lo quito y tiro los dos.")
+                lab.step(f"rem_{kept[0]}")
+                parts = ["prefix", "suffix"]
+            else:
+                known = kept[0]
+                print(f"{w[known]} trae el bono: lo dejo y sigo solo con el otro lado.")
+        w = lab.step(*[f"gamble_{k}" for k in parts])
+    w = w or lab.read()
     if w:
-        print(f"Fin: {w['prefix'] or '-'} / {w['suffix'] or '-'}  {w['stats']}  cumple={done(goal, w)[0]}")
+        print(f"Fin: {w['prefix'] or '-'} / {w['suffix'] or '-'}  {w['stats']}  cumple={done(goal, w, names)[0]}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as e:
+        print(e)

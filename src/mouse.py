@@ -34,16 +34,16 @@ def glide_to(x: int, y: int, duration: float = 0.6) -> None:
     user32.SetCursorPos(x, y)
 
 
-def click(x: int, y: int) -> None:
-    glide_to(x, y)
+def click(x: int, y: int, duration: float = 0.6) -> None:
+    glide_to(x, y, duration)
     time.sleep(random.uniform(0.12, 0.25))
     user32.mouse_event(0x0002, 0, 0, 0, 0)
     time.sleep(random.uniform(0.05, 0.10))
     user32.mouse_event(0x0004, 0, 0, 0, 0)
 
 
-def double_click(x: int, y: int) -> None:
-    glide_to(x, y)
+def double_click(x: int, y: int, duration: float = 0.6) -> None:
+    glide_to(x, y, duration)
     time.sleep(random.uniform(0.12, 0.25))
     for _ in range(2):
         user32.mouse_event(0x0002, 0, 0, 0, 0)

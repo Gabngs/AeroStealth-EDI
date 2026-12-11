@@ -166,13 +166,16 @@ encantar:
   grid: {x: 640, y: 718, pitch: 32, cols: 10, rows: 6}   # centro de la casilla 0,0 del inventario y separación
   lab:
     equipment: [1126, 521]
+    upgrade: [1126, 588]             # debe quedar vacío al encantar prefijo/sufijo
     addition: [[1107, 654], [1148, 654]]
+    final: [1314, 588]               # casilla Final: ahí se lee el arma recién encantada
     check: [1272, 692]               # ✓: 1ª vez encanta, 2ª vez devuelve el arma al inventario
   parked: [1500, 800]                # sitio neutro del mouse (sin tooltip) para mirar el inventario
   templates: assets/encantar         # iconos aprendidos solos (el título del tooltip manda; el icono solo acelera)
+  card_threshold: 0.045              # diferencia máxima para reconocer una carta por su icono
   match_threshold: 0.15              # diferencia media máxima (0-1) para probar una casilla por su icono
-  candidates: 3                      # a cuántas casillas parecidas les miro el tooltip antes de recorrer todo
-  wait_apply: 1.5                    # segundos tras pulsar ✓
+  candidates: 5                      # a cuántas casillas parecidas les miro el tooltip antes de recorrer todo
+  wait_apply: 0.6                    # segundos tras pulsar ✓
   # Metas (elige con --meta nombre). Cada una: prefix/suffix (nombre buscado) y/o stats (bonos verdes del tooltip).
   # stats: punteria, ataque, repeticion, penetracion, rango, angulo, peso -> ">=40", "<=-10"...
   metas:
