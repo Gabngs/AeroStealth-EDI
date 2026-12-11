@@ -1,0 +1,29 @@
+{
+  "cards": {
+    "rem_prefix": "Prefix Removal Card",
+    "rem_suffix": "Suffix Removal Card",
+    "gamble_prefix": "Prefix Armor Aero Gamble",
+    "gamble_suffix": "Suffix Armor Aero Gamble"
+  },
+  "goal": {
+    "kind": "Armadura",
+    "prefix": "Baldr",
+    "suffix": "Baldr",
+    "bonos": {
+      "prefijo": [
+        3
+      ],
+      "sufijo": [
+        3
+      ]
+    },
+    "limit": 0,
+    "por_tipo": {}
+  },
+  "weapon": {
+    "name": "+ 15 Legion WP Valkyrie VeiI-D V 15 of Lemuria",
+    "base": "WP Valkyrie Veil-D VIS",
+    "uid": "4090518",
+    "kind": "armadura"
+  }
+}
