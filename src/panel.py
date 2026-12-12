@@ -1,6 +1,7 @@
 """Interfaz superpuesta: elegir tarea, movimiento y duración, Iniciar / Pausar / Cerrar y Grabar tu partida.
 Va translúcida en la esquina superior izquierda del juego y NO roba el foco al hacer clic, así el juego sigue al frente. Por eso todo son
-botones (un cuadro de texto necesitaría el foco). Mientras algo está en marcha se encoge a una sola fila."""
+botones (un cuadro de texto necesitaría el foco). Con el bot activo se oculta (la mira es el cursor y el panel estorbaría); la tecla de
+pausa (".") lo detiene y lo vuelve a mostrar. Al grabar o encantar se encoge a una sola fila."""
 import subprocess
 import sys
 import threading
@@ -338,7 +339,8 @@ class ControlPanel(QWidget):
         self._layout_for(busy)
         self.b_start.setEnabled(not busy)
         self.b_pause.setEnabled(busy)
-        timed = MINUTES[self.min_i] and self.task != "encantar" and running
+        total = MINUTES[self.min_i] * 60
+        timed = self.task != "encantar" and 0 < self.left_s < total       # sesión a medias (en pausa)
         text = f"quedan {int(self.left_s // 60)}:{int(self.left_s % 60):02d}" if timed else ""
         if recording:
             t = time.time() - self.rec_t0
@@ -348,7 +350,7 @@ class ControlPanel(QWidget):
             self.adjustSize()
 
         hwnd = find_hwnd(self.cfg["capture"])
-        if hwnd and user32.IsIconic(hwnd):
+        if running or (hwnd and user32.IsIconic(hwnd)):   # bot activo: fuera de la pantalla, para no tapar a la mira
             self.hide()
             self.bot.panel_rect = None
             return

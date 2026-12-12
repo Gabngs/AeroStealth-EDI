@@ -5,7 +5,7 @@ abierto. Reemplaza a las guías y planes anteriores (siguen en el historial de g
 
 ## Prioridad actual (11-dic-2026): B-Gear
 
-El A-Gear queda en pausa: los puntos 1 a 4 no se trabajan por ahora. Seguir por el punto 5.
+El A-Gear queda en pausa: los puntos 1 a 4 no se trabajan por ahora. Seguir por el punto 5. Excepción pedida por el usuario: el punto 6 (girar hacia donde hay más enemigos según el radar).
 
 ## 0. Limpieza de datos: hecha el 11-dic-2026
 
@@ -155,6 +155,99 @@ cuando las coordenadas se salgan de la zona. Riesgo principal: chocar con el hot
 - Paradas de seguridad: borde del mapa, vida baja, sin munición, anti-AFK.
 - `gear_select` en `config.yaml` solo entra con el A-Gear: añadir la plantilla del nombre del B. M e I después,
   cuando el B funcione.
+
+## 6. Girar hacia donde hay más enemigos (leyendo el radar)
+
+Pedido por el usuario el 11-dic-2026 (el bot ya no se atasca por falta de ideas, sino porque gira a ciegas: tras un
+choque o un giro mal puesto se queda mirando donde casi no hay enemigos y rinde ~18/min en vez de 31-34). Aplica al
+A-Gear en tierra; la misma lógica de giro sirve después para el B-Gear (nota del punto 5: allí se decidió no depender
+del radar; si esto funciona, reconsiderarlo).
+
+### Qué se ve en el radar (arriba a la derecha; ejemplo en `assets/radar_ejemplo.png`)
+
+- Círculo con el mapa de fondo. Triángulo amarillo en el centro = la nave; **cono claro hacia arriba = hacia dónde mira y lo que alcanza a ver la cámara** (ancho ≈ 55-60° en la captura de ejemplo: los pines dentro del cono son los enemigos que deberían salir en pantalla; medir el ángulo exacto con varias capturas y usarlo como definición de «delante» en el punto 3).
+- **Pines rojos = enemigos** (en la captura de ejemplo ~20: casi todos detrás y a la derecha del cono, ninguno delante).
+- **Altura relativa (dato del usuario, por confirmar):** cada pin es un círculo con una «antena». Rabito hacia abajo =
+  el enemigo está más bajo que yo; hacia arriba = más alto; sin rabito = misma altura. En la captura de ejemplo casi
+  todos tienen el rabito abajo y algunos arriba.
+- El radar es **2D** (vista desde arriba): la distancia de los anillos es horizontal y la altura solo se ve por el
+  rabito. Un enemigo cerca en el radar pero muy alto o bajo puede estar fuera del rango de 1350, que es en 3D.
+- Anillos concéntricos = distancia. Las letras N/S/W giran con la cámara, así que el radar va siempre con «arriba = adelante».
+- Ojo: con muchos enemigos cerca el fondo del radar se tiñe de rojo (visto a las 14:40). La detección por color debe
+  buscar el **pin** (círculo rojo con rabito), no «todo lo rojo».
+
+### Plan
+
+1. **Leer el radar** (`src/radar.py`, nuevo): recortar el círculo (centro ≈ (1814, 105) a 1920 px de ancho, radio útil
+   ≈ 55 px; escalar con `w / 1920`), aislar pines rojos por HSV + componentes conectados y devolver para cada uno ángulo
+   (0° = adelante, + a la derecha), distancia relativa (radio/anillo) y **altura** (largo y sentido del rabito: −1 abajo,
+   0 igual, +1 arriba). Confirmar con el usuario o con una captura en la que un enemigo esté claramente más alto o bajo.
+2. **Calibrar** con capturas reales: guardar varias capturas con el radar y contar los pines a mano para validar; medir
+   cuántos metros es cada anillo (el rango de fijado es 1350: solo importan los pines dentro de ese radio, y mejor los
+   cercanos).
+3. **Elegir el rumbo:** dividir en sectores de 45° y puntuar cada uno (suma de enemigos dentro de 1350, más peso a los
+   cercanos). Usar la altura para descontar o ignorar a los que están muy por encima o por debajo (el rango de 1350 es
+   en 3D y detrás de cerros o barrancos no se les pega). Si el sector de delante ya es el mejor o está a menos de un sector, no girar.
+4. **Girar en bucle cerrado:** pulsar `d` o `a` (el más corto) en pasos cortos y releer el radar tras cada paso hasta que el
+   sector elegido quede delante. Calibrar antes cuántos grados gira por segundo (medirlo con el desplazamiento de los
+   pines en el radar o de la letra N). Sin Siege activo (Siege detiene la nave y mueve la cámara con el mouse).
+5. **Integrarlo en `_turn_search` (`src/bot.py`):** hoy gira un paso de `turn_hold_s` hacia la derecha y vuelve a la
+   izquierda (`turn_steps`), sin saber dónde hay enemigos. Cambiarlo por «si el radar dice que hay un sector mejor,
+   girar hacia él; si el radar no se lee, el comportamiento actual». Mantener `TURN_COOLDOWN_S` y `TURN_AFTER_S`.
+6. **Disparador extra:** si en el radar hay ≥ N enemigos en 1350 pero ninguno delante durante unos segundos, girar sin
+   esperar a «pocos enemigos en pantalla» (hoy tarda en reaccionar y por eso se queda 30 min mal orientado).
+7. **Seguridad:** no girar con Siege activo ni con el fijado en vida alta; tope de giros seguidos; registrar en `src/metrics.py`
+   el sector elegido y los pines vistos para verificar que mejora las muertes/min.
+
+Uso más amplio (usuario, 11-dic): el radar sirve para decidir **hacia dónde girar** y, solo si hace falta, reposicionarse
+para seguir farmeando, en especial **después de un golpe o choque** que descoloque la nave: leer el radar, ver dónde está
+el grupo y reorientarse solo, sin esperar a que alguien pulse D.
+
+- **Movimiento mínimo:** se farmea en espacio abierto y el reposicionamiento es solo para orientar la cámara: **pulsos
+  pequeños** de `d`/`a` y, como mucho, un toque corto de `w`/`s`. Nada de recorrer distancias largas (el rango de
+  `allow_move` actual, w x3 / s x3, ya es de ese orden).
+- **Cómo se nota un choque:** la nave recibe daño al chocar (los enemigos hacen mucho daño por colisión y pueden matar). El
+  indicador es que **baja la vida/escudo sin que haya fuego enemigo**: leerlo del HUD (vida arriba a la izquierda,
+  hoy 17132) y, al detectar la caída, parar el avance, reorientar con pulsos cortos y revisar el radar. Los bordes de
+  bloque (tejados, escalones) son como un muro para la nave, que se atasca; no hay caídas, y el resto del terreno es
+  transitable.
+- La skill `collision_absorb` (menos daño por choque) reduce el riesgo mientras tanto.
+
+Prueba: provocar un choque (o girar a mano a la dirección mala) y comprobar que el bot se reorienta solo en pocos
+segundos y que las muertes/min vuelven a ~30.
+
+Relacionado: la skill de choque (`collision_absorb`) ya está en `bot_skills.buffs` (11-dic); falta comprobar que el bot la
+encuentra en alguna de las 3 barras.
+
+## 7. Que la cadena de Siege dure más (observación del usuario, 11-dic-2026)
+
+Con Siege el mouse gira la cámara **360°**: si apunta hacia una zona con muchos enemigos, el juego mata uno, fija otro y la
+cadena sigue sola mientras no se suelte la mira. El usuario notó que el bot mata 3 o 4, suelta la mira y se pone a buscar
+aunque haya enemigos, y que a veces **no los detecta bien**.
+
+Medido en el log (17:22-18:01, ~39 min, `logs/bot.log`): 238 activaciones de Siege y 893 muertes = **3,75 muertes por
+cadena**, lo que confirma lo que vio. Por qué se suelta (veces en esos 39 min):
+
+| Motivo del log | Veces |
+|---|---|
+| «Fijado a N (rango 1350): fuera de alcance, lo suelto» | 274 |
+| «Objetivo fuera de alcance: no disparo» | 205 |
+| «Fijado fuera de la vista (barra sin flechas verdes)» | 78 |
+| «Fijado sin daño en 3 s: suelto con shift» | 25 |
+| «La cámara se fue» (casi sin enemigos / sin daño) | 30 |
+
+Lo dominante es que el juego fija solo al **siguiente** y este queda más lejos de 1350: el bot lo suelta (apaga Siege, shift)
+y cae en la búsqueda. Ideas, de más a menos barata:
+
+1. **Empujar la cámara hacia el grupo antes de que termine la cadena:** tras cada muerte el bot ya «empuja» el mouse hacia
+   el siguiente (`Siege en cadena: empujo (...)`); hacer que empuje hacia donde el **radar** (punto 6) muestra más pines
+   dentro de 1350, no solo hacia la caja más cercana vista en pantalla. Así el siguiente que fije el juego estará en el grupo.
+2. **No soltar por «fuera de alcance» si hay uno alcanzable cerca:** antes de apagar Siege, mirar si hay otra caja alcanzable
+   y probar a empujar hacia ella (con Siege y fijado el mouse no cede, así que solo vale si el fijado ya murió).
+3. **Detección:** revisar por qué se pierden enemigos (conf 0,3-0,5 a menudo). Guardar cuadros donde el radar muestra pines
+   delante pero YOLO no da cajas, etiquetarlos y reentrenar (`py scripts/train_sandias.py`); más datos de noche y con la
+   cámara inclinada.
+4. **Medir:** contar muertes por cadena y motivo de cada suelta en `src/metrics.py`; el objetivo es pasar de 3,75 a 8+.
 
 ## Otros pendientes
 

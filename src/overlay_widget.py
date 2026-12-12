@@ -81,6 +81,6 @@ class BotOverlay(QWidget):
         p.drawRoundedRect(QRectF(x0, y0, w, 52), 10, 10)
         p.setPen(QColor(255, 255, 255))
         p.setFont(QFont("Segoe UI", 12, QFont.Bold))
-        p.drawText(QRectF(x0, y0 + 2, w, 26), Qt.AlignCenter, "● BOT ACTIVO" if on else "■ BOT DETENIDO  (pulsa el botón)")
+        p.drawText(QRectF(x0, y0 + 2, w, 26), Qt.AlignCenter, "● BOT ACTIVO  ·  «.» para pausar" if on else "■ BOT DETENIDO")
         p.setFont(QFont("Segoe UI", 9))
         p.drawText(QRectF(x0, y0 + 28, w, 22), Qt.AlignCenter, f"{s['msg']}   ·   {s['fps']:.0f} fps")

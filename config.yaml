@@ -59,7 +59,7 @@ controls:
     ammo_recharge_box: assets/skills/ammo_recharge_box.png     # ítem con contador de unidades (hoy: barra 2, slot 6)
   bot_skills:
     attack: siege_mode            # activa para matar
-    buffs: [fire_shot, concentration]   # los únicos buffs que usa el bot
+    buffs: [fire_shot, concentration, collision_absorb]   # los únicos buffs que usa el bot (collision_absorb: menos daño por choque)
     stealth: camouflage           # invisible: los enemigos dejan de marcarte (aggro_marker) y puedes seguir pegando
     stealth_when: aggro_marker    # se activa cuando aparece una marca roja de aggro sobre algún enemigo
     ammo: ammo_recharge_box       # se usa cuando el contador de munición (arriba a la izquierda) llega a 0
