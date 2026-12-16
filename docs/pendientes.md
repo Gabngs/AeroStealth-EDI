@@ -60,26 +60,95 @@ Cuando el enemigo está al alcance del arma estándar, la mira cambia (el usuari
 - Con eso, una función en `src/hud.py` que decida si disparar, en lugar de depender solo del número de distancia y de
   los números de daño.
 
-## 4. Red neuronal de decisión
+## 4. Modelo neuronal jerárquico (decide también cómo moverse y ubicarse)
 
-Estado: **sin implementar**; hoy todo son reglas. Empezarla cuando los puntos 1 a 3 funcionen, porque aprendería
-imitando al bot.
+Estado: **sin implementar**; hoy todo son reglas (la única red es YOLO, que detecta enemigos).
 
-Decidido con el usuario:
+**Regla pedida por el usuario:** mover y ubicar la nave es una **decisión del bot**. Ni Claude ni el usuario la colocan
+con comandos o pulsaciones sueltas: si queda mal orientada o mal ubicada, el bot debe notarlo y corregirlo solo, y lo
+que se arregla es la decisión (datos, correcciones, red), no la posición.
 
-- No entrena sola: sesión de 2-5 min → pausa → el usuario corrige → se reentrena. Versiones de pesos por sesión y
-  vuelta atrás si empeora.
-- Pequeña y modular (numpy, pesos en `.npz`). Primera decisión: **a quién atacar primero** según agro y distancia.
-- Las reglas actuales son el maestro inicial y la red de seguridad (killswitch, anti-AFK, calor, límites).
+### Estructura
 
-Pasos:
+```
+Nivel 4  Coordinador: decide qué subsistema actúa
+             |
+Nivel 3  Red de análisis      Red de decisión      Red de control
+             |
+Nivel 2  Cada red tiene sus propias capas y neuronas
+             |
+Nivel 1  Capas y neuronas: procesamiento elemental
+```
 
-1. Registrar en `src/metrics.py` las entradas (distancia y ángulo a la mira, tamaño, velocidad, fijado, vida del
-   objetivo, agro, munición, calor, tiempo sin objetivo, Siege) y la decisión tomada.
-2. Validar el agro: `red_arrows()` de `src/hud.py` con capturas de **una** flecha (duda, 0,5), **dos** flechas (1) y de
-   un enemigo fijado (debe dar 0).
-3. Grabar partidas del usuario: `py scripts/grabar_manual.py 120 data/manual_01.csv`.
-4. `src/decision_net.py`, visor de nodos y pesos y botones de corrección en la interfaz.
+| Parte | Qué recibe | Qué entrega |
+|---|---|---|
+| Coordinador | estado resumido: fijado, enemigos delante, pines del radar, vida, munición, calor, Siege | quién actúa: atacar, reubicarse, mantenimiento (recarga, buffs) o esperar |
+| Análisis | YOLO, HUD (`src/hud.py`) y radar (punto 6) | el estado en números: enemigos (ángulo, distancia, altura, tamaño), agro, choque, «mal ubicado» |
+| Decisión | ese estado | a quién atacar; hacia dónde girar; si avanzar, frenar o quedarse |
+| Control | la decisión y el estado | tecla (`a`/`d`/`w`/`s`) y su duración, empuje del mouse, Siege sí o no |
+
+- Cada red es pequeña e independiente (numpy, pesos en `.npz`): se entrena, se versiona y se vuelve atrás por separado.
+- Análisis empieza con lo que ya existe (YOLO, `src/hud.py`, lector del radar); solo se cambia por una red propia donde falle.
+- Las reglas actuales son el maestro inicial y el respaldo si una red no está cargada o duda.
+- Quedan **fuera de la red**: killswitch, anti-AFK, pausa si el usuario usa el mouse, foco de la ventana, límites de
+  calor y de fallos. La red propone movimientos dentro de esos límites.
+- `allow_move: false` es **provisional**: está para frenar los movimientos programados con parámetros fijos. Al limpiar
+  el código, cada movimiento lo decide el bot según los indicadores que recibe cada subsistema (ver «Limpieza»).
+- No entrena sola: sesión de 2-5 min → pausa → el usuario corrige → se reentrena. Pesos versionados por sesión.
+
+### Indicador principal: muertes por minuto
+
+El objetivo de todas las decisiones es subir las muertes/min (referencia: 29-34). Si caen (p. ej. de 30 a 13), el
+coordinador busca la causa antes de actuar:
+
+| Pregunta | Cómo se responde | Hoy | Respuesta posible |
+|---|---|---|---|
+| ¿Me chocaron? | baja la vida o el escudo de golpe | no se lee | parar, reorientar, revisar el radar |
+| ¿Me movieron? | cambian las coordenadas o el radar sin haber pulsado nada | no se lee | reorientar o volver a la zona |
+| ¿Dónde estoy apuntando? | cursor, inclinación de la cámara (piso, cielo, mar) | solo el cursor | recuperar la vista |
+| ¿Dónde hay más enemigos? | pines del radar por sector | no se lee | girar hacia allí |
+| ¿Desde aquí los veo? | pines delante en el radar frente a cajas detectadas | no se compara | cambiar de posición o de ángulo |
+
+- Medir en una ventana corta (~60 s) y contra lo anterior: el resumen de `src/metrics.py` es cada 5 min, tarde para reaccionar.
+- Tras cada acción, comprobar si el ritmo se recupera; ese resultado es lo que aprende la red.
+
+### Elegir a quién apuntar con enemigos sueltos
+
+Observado por el usuario: el barrido en Siege funciona, pero con enemigos sueltos tarda en decidir. Medir el tiempo
+desde que muere uno hasta fijar el siguiente, separando elegir, mover la mira y esperar el fijado. Sospechosos en el
+código (sin medir): 3 cuadros para dar por estable una caja (`_track`), hasta 2,5 s sobre uno que no se fija
+(`HOVER_S`) y 1,5 s antes de barrer (`SCAN_AFTER_S`).
+
+### Limpieza: quitar los movimientos programados
+
+| Hoy en `src/bot.py` | Movimiento fijo | Indicadores para decidirlo |
+|---|---|---|
+| `maneuver()` | cada 6-8 min: `w`x3, `s`x3, `a`x2, `d`x2 | enemigos alrededor (radar), segundos sin objetivo, muertes/min |
+| `unstick()` | `w` 0,6 s tras dos fijados sin daño | daño hecho, munición, calor, obstáculo delante |
+| `_turn_search()` | pasos de `turn_hold_s`, `turn_steps` a cada lado | pines del radar por sector, altura, enemigos alcanzables en pantalla |
+| `src/air_mode.py`, órbita | cambia de sentido cada 25-45 s | radar, coordenadas y aviso de borde del mapa |
+
+- Cada fila se quita cuando su decisión ya funcione, no antes (hasta entonces es el respaldo).
+- Al terminar, retirar `allow_move`, `turn_hold_s`, `turn_steps` y las constantes `MANEUVER_*` y `TICK_*`, y ajustar el
+  selector de movimiento de `src/panel.py`.
+
+### Pasos
+
+1. Lector del radar (`src/radar.py`, punto 6, pasos 1 y 2): sin él la red no sabe dónde hay enemigos fuera de cámara.
+2. Registrar en `src/metrics.py` cada decisión con su estado (lo de la tabla), qué se hizo y el resultado (muertes,
+   daño, segundos sin objetivo).
+3. Grabar partidas del usuario, sobre todo giros y reubicaciones. `scripts/grabar_manual.py` ya guarda teclas y mouse;
+   falta que guarde el radar y los enemigos detectados.
+4. Interfaz común de las redes (`src/nn/`): coordinador y las tres redes, al principio envolviendo las reglas actuales,
+   sin cambiar el comportamiento.
+5. Primera red real: **decisión de movimiento** (hacia dónde girar). Sustituye a los pasos fijos de `_turn_search`.
+6. Segunda: **a quién atacar** según agro y distancia. Validar antes `red_arrows()` de `src/hud.py` con capturas de una
+   flecha (0,5), dos (1) y de un enemigo fijado (0).
+7. Después: control (duración de giros y empujes) y coordinador.
+8. Visor de nodos y pesos y botones de corrección en la interfaz.
+
+Prueba: dejar la nave mal orientada a propósito y ver que se reorienta sola, sin órdenes, y que las muertes/min no bajan
+respecto a las reglas.
 
 ## 5. Que farmee el B-Gear (bombardero)
 
