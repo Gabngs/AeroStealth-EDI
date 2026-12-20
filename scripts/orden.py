@@ -1,5 +1,5 @@
 """Envía una orden a la consola de administrador (consola_admin.py). No necesita permisos.
-Uso: py scripts/orden.py bot 180 | capturar 180 | parar | salir | estado"""
+Uso: py scripts/orden.py panel | bot 180 | capturar 180 | parar | salir | estado"""
 import json
 import sys
 import time

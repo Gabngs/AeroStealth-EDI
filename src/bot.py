@@ -82,6 +82,7 @@ MAX_HEAT = 2             # recalentamientos seguidos antes de dar el objetivo po
 TEST_HOLD_S = 1.0        # modo prueba: segundos que se mantiene el fijado antes de soltarlo con shift
 TEST_RELEASE_S = 1.5     # modo prueba: tras soltar, tiempo para llevar la mira a otro enemigo
 AGGRO_MATCH_PX = 90     # una caja del modelo a menos de esto del punto de las flechas rojas es el que me marca
+AGGRO_FAR_MUTE_S = 20.0  # si el que me marca está fuera de alcance, no priorizarlo durante este tiempo
 AGGRO_CONF = 0.91        # conf de la caja sintética creada desde las flechas rojas (sirve de marca)
 SIEGE_SPEED = 0.3       # con Siege el mouse mueve la cámara: a 0.3 de velocidad para que no gire y gire
 NUDGE_EVERY_S = 0.04     # tiempo mínimo entre empujes del mouse hacia el siguiente enemigo
@@ -263,6 +264,8 @@ class Bot:
         c = self.cfg["controls"]
         self.turn_scan, self.turn_hold = c.get("turn_scan", False), float(c.get("turn_hold_s", 0.5))
         self.turn_steps = int(c.get("turn_steps", 3))
+        self.aggro_mute = 0.0                                       # hasta cuándo ignorar las flechas rojas (marcan a uno fuera de alcance)
+        self.turn_side = c.get("turn_side", "d")                    # hacia qué lado del punto de partida están los bichos
         self.turn_pos, self.turn_dir, self.turn_next = 0, 1, 0.0    # pasos girados desde el inicio y sentido (1 = d)
         self.few_t, self.oor_streak = time.time(), 0
         self.heat, self.hot = None, False
@@ -549,7 +552,7 @@ class Bot:
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)                 # una sola conversión para las dos búsquedas de flechas
         self.red_n = getattr(self, "red_n", 0) + 1
         if self.red_n % 3 == 1:                                      # los carteles rojos cambian despacio: 1 de cada 3 cuadros basta
-            self.aggro = red_arrows(frame, hsv)                               # quién me marca (el enemigo está ~100 px bajo el cartel)
+            self.aggro = [] if time.time() < self.aggro_mute else red_arrows(frame, hsv)                               # quién me marca (el enemigo está ~100 px bajo el cartel)
         arrows = green_arrows(frame, hsv)                                 # fijado = flechas verdes a los costados (+ barra de vida)
         seen = hp is not None or arrows is not None
         self.none_ticks = 0 if seen else self.none_ticks + 1
@@ -701,7 +704,8 @@ class Bot:
             self.ctl.tap("shift", 0.1)
         if not self.toggle.running:
             return True
-        key = "d" if self.turn_dir > 0 else "a"
+        other = "a" if self.turn_side == "d" else "d"
+        key = self.turn_side if self.turn_dir > 0 else other
         self.ctl.tap(key, self.turn_hold)
         self.turn_pos += self.turn_dir
         if self.turn_pos >= self.turn_steps:
@@ -1039,6 +1043,9 @@ class Bot:
             self.ctl.tap("shift", 0.1)
             self.release_until = now + 1.5
             self.avoid = (arrows, now + AVOID_S)
+            if any(math.hypot(arrows[0] - ax, arrows[1] - ay) < 200 for ax, ay in self.aggro):   # p. ej. partes del pingüino
+                self.aggro, self.aggro_mute = [], now + AGGRO_FAR_MUTE_S
+                self.log(f"El que me marca está fuera de alcance: ignoro las flechas rojas {AGGRO_FAR_MUTE_S:.0f} s.")
             self.choice_c = self.target_c = self.last_hp = None      # soltado, no muerto: que no cuente como eliminado
         cands = self._candidates(arrows)
         cur_xy = self.aim.target

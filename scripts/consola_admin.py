@@ -3,6 +3,7 @@
 El juego va elevado, así que el bot también. En vez de pedir permiso en cada arranque, esta ventana queda abierta y
 ejecuta las órdenes que se escriben en logs/control/orden.txt (una línea), desde un terminal normal:
 
+    py scripts/orden.py panel          abre la interfaz sin arrancar el bot (lo inicias tú desde el panel)
     py scripts/orden.py bot 180        arranca el bot 180 s (con el código tal como esté en ese momento)
     py scripts/orden.py parar          lo detiene soltando teclas y clic
     py scripts/orden.py capturar 180   graba cuadros y controles
@@ -53,6 +54,10 @@ def start(kind: str, secs: int, still: bool = False):
         args = ["scripts/bot.py", "--auto", str(secs), "--parar-si", str(STOP), "--traza"]
         if still:
             args.append("--quieto")
+    elif kind == "panel":
+        args = ["scripts/bot.py", "--parar-si", str(STOP), "--traza"]
+        if still:
+            args.append("--quieto")
     else:
         args = ["scripts/capturar.py", str(secs), "5", "5"]
     proc = subprocess.Popen([sys.executable, "-X", "utf8", "-u", "-W", "ignore", *args], cwd=str(ROOT),
@@ -89,16 +94,17 @@ def main() -> None:
             ORDER.unlink(missing_ok=True)
             last = time.time()
             cmd = words[0] if words else ""
-            if (cmd in ("bot", "capturar") and len(words) in (2, 3) and words[1].isdigit()
-                    and (len(words) == 2 or words[2] == "quieto")):
+            timed = (cmd in ("bot", "capturar") and len(words) in (2, 3) and words[1].isdigit()
+                     and (len(words) == 2 or words[2] == "quieto"))
+            if timed or words in (["panel"], ["panel", "quieto"]):
                 if running:
                     print(f"Ya está corriendo '{kind}': para primero.", flush=True)
                 else:
                     STOP.unlink(missing_ok=True)
                     kind = cmd
-                    secs = min(max(int(words[1]), 5), MAX_S)
-                    print(f"\n=== {cmd} {secs} s ===", flush=True)
-                    proc = start(cmd, secs, len(words) == 3)
+                    secs = min(max(int(words[1]), 5), MAX_S) if timed else 0       # el panel no caduca
+                    print(f"\n=== {' '.join(words)} ===", flush=True)
+                    proc = start(cmd, secs, words[-1] == "quieto")
             elif cmd == "cerrar_juego" and not running:
                 close_game()
             elif cmd in ("parar", "salir"):

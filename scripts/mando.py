@@ -1,5 +1,6 @@
 """Un solo mando para todo. Desde la carpeta del proyecto:
 
+    .\\bot panel            abre la interfaz; tú inicias el bot (también: panel quieto)
     .\\bot iniciar          el bot juega sin límite de tiempo (empieza a los 15 s)
     .\\bot iniciar 60       el bot juega 60 minutos
     .\\bot iniciar 300 apagar   juega 300 min y, si los completa, cierra el juego y apaga la PC
@@ -93,6 +94,11 @@ def main() -> None:
         length = "sin límite" if minutes == "0" else f"{minutes} min"
         length += ", quieto: solo gira" if still else ""
         print(f"Bot en marcha ({length}) en 15 s: ve al juego y suelta el mouse. Para detenerlo: .\\bot parar")
+    elif cmd == "panel":
+        open_console()
+        stop()
+        send("panel quieto" if "quieto" in args[1:] else "panel")
+        print("Interfaz abierta: inicia el bot desde el panel. Para cerrarla: .\\bot parar")
     elif cmd == "grabar":
         open_console()
         stop()

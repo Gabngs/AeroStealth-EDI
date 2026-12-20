@@ -92,6 +92,7 @@ controls:
   turn_scan: true                    # girar con d/a a buscar enemigos cuando quedan pocos (en tierra no desplaza)
   turn_hold_s: 0.5                   # cuánto se mantiene la tecla en cada giro (0.5 s son unos 35 grados)
   turn_steps: 3                      # giros hacia la derecha antes de volver hacia la izquierda
+  turn_side: a                       # primero busca a este lado del punto de partida (a = izquierda, d = derecha)
   use_siege: true                    # false = solo apunta y dispara con el arma estándar (sin Siege), pero con habilidades y recarga
   siege_chain: true                 # Siege en cadena: con más enemigos a la vista se activa y se mantiene (el juego fija el siguiente)
   siege_key: "1"                    # Siege Mode del A-GEAR (interruptor): más daño; detiene la nave; se apaga para ir al siguiente
