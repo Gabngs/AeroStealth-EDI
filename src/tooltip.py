@@ -15,6 +15,10 @@ ROWS = [("ataque", r"po\w{0,3}r de ataque\s*:"), ("punteria", r"punteria"), ("pe
         ("rango", r"rango\s*:"), ("repeticion", r"tiempo de rep"), ("angulo", r"angulo"), ("peso", r"peso\s*:")]
 
 
+# distancia (px, referencia 1920x1080) del centro del nombre al centro de cada fila de un arma
+ROW_OFFSET = {"ataque": 64.7, "punteria": 91.2, "penetracion": 105.2, "rango": 119.2, "repeticion": 133.2, "peso": 161.2}
+
+
 def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s.replace("|", "l")).strip()
 
@@ -175,14 +179,15 @@ def read_weapon(frame: np.ndarray, base: str = "Pumpkin Bomb Final", near: tuple
     if is_armor(lines):
         out["stats"] = armor_stats(frame, lines, name_ln, left)
         return out
-    for l in lines:
+    # Las filas del tooltip de un arma están siempre a la misma distancia del nombre: se leen por posición (el OCR
+    # de la fila fallaba a ratos y dejaba 'ataque' sin leer). Solo se miran los dígitos verdes, píxel a píxel.
+    cy = name_ln["y"] + name_ln["h"] / 2
+    for key, off in ROW_OFFSET.items():
+        out["stats"][key] = _green_numbers(frame, {"y": cy + off, "h": 0}, left)
+    for l in lines:                                           # lo que no tiene posición fija (ángulo) sigue por OCR
         t = _norm(l["text"]).lower()
-        if not 40 < l["y"] - name_ln["y"] < 260 or abs(l["x"] - left) > 120:
-            continue
-        for key, pat in ROWS:
-            if key not in out["stats"] and re.search(pat, t):
-                out["stats"][key] = _green_numbers(frame, l, left)
-                break
+        if 40 < l["y"] - name_ln["y"] < 260 and abs(l["x"] - left) <= 120 and re.search(r"angulo", t):
+            out["stats"].setdefault("angulo", _green_numbers(frame, l, left))
     return out
 
 

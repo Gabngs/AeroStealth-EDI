@@ -25,7 +25,7 @@ from src.config import ROOT, load_config  # noqa: E402
 from src.killswitch import start_killswitch  # noqa: E402
 from src.mouse import click, double_click, glide_to  # noqa: E402
 from src.ocr import read_lines
-from src.metas import done, parts_to_reroll, stats_fail
+from src.metas import _OPS, done, parse_cond, parts_to_reroll, stats_fail
 from src.tooltip import read_weapon, weapon_under  # noqa: E402
 
 u = ctypes.windll.user32
@@ -62,7 +62,14 @@ def same_card(want: str, got: str) -> bool:
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
 
 
+def level_of(w: dict | None) -> int | None:
+    """Nivel de mejora del nombre del tooltip: '+14 …' -> 14."""
+    m = re.match(r"\+?\s*(\d+)", (w or {}).get("name", ""))
+    return int(m.group(1)) if m else None
+
+
 class Lab:
+    only: str | None = None            # --solo: "prefix"/"suffix" = lo ÚNICO que se puede tocar (candado en step)
     probe = False                      # --probar: carga el Laboratorio y NO pulsa ✓
 
     def __init__(self, cfg: dict):
@@ -114,13 +121,15 @@ class Lab:
         self.origin = x + 15, y + 28
 
     def require_lab(self) -> None:
+        """El Laboratorio está abierto si el botón ✓/✗ (lab.check) se ve como en la plantilla guardada (el OCR no lee 'SPI')."""
         self.park()
         fr = self.frame()
         self.locate(fr)
-        lines = read_lines(fr)
-        cx, cy = self.c["lab"]["check"]
-        if not any("spi" in l["text"].lower() and abs(l["x"] - (cx - 172)) < 30 and abs(l["y"] - (cy - 3)) < 30
-                   for l in lines):
+        cx, cy = (int(v) for v in self.c["lab"]["check"])
+        tpl = cv2.imread(str(ROOT / "assets" / "encantar" / "lab_check.png"))
+        crop = fr[cy - 14:cy + 14, cx - 14:cx + 34, :3]
+        diff = 1.0 if tpl is None or tpl.shape != crop.shape else float(np.abs(crop.astype(np.int16) - tpl.astype(np.int16)).mean() / 255)
+        if diff > 0.08:
             raise RuntimeError("Abre el Laboratorio en su posición normal; sin él no hago nada.")
 
     def cell_center(self, col: int, row: int) -> tuple[int, int]:
@@ -213,18 +222,33 @@ class Lab:
         click(*self.to_screen(self.c["lab"]["check"]), duration=0.15)
         time.sleep(self.c["wait_apply"])
 
-    def step(self, *cards: str) -> dict | None:
-        """Arma + una o dos cartas (prefijo y sufijo caben juntas) -> ✓ aplica -> leer en Final -> ✓ devuelve.
-        Devuelve lo leído en Final, o None si no se pudo (entonces se lee en el inventario)."""
+    def _load(self, cards) -> None:
+        """Pone en el Laboratorio el arma y las cartas pedidas (todo localizado antes de tocar nada)."""
         fr = self.look()
-        found = {name: self.find(name, fr) for name in (*cards, "weapon")}     # todo localizado antes de tocar nada
+        found = {name: self.find(name, fr) for name in (*cards, "weapon")}
         missing = [self.titles.get(n, "el arma") for n, pos in found.items() if pos is None]
         if missing:
             raise RuntimeError(f"No veo {', '.join(missing)} (¿se acabó? si no, fíjalo otra vez).")
-        for name in ("weapon", *cards):
+        g = self.c["grid"]
+        # el inventario se compacta al sacar un objeto: se empieza por la casilla más atrás para no mover las demás
+        for name in sorted(("weapon", *cards), key=lambda n: -(found[n][1] * g["cols"] + found[n][0])):
             double_click(*self.to_screen(self.cell_center(*found[name])), duration=0.15)
-            time.sleep(0.25)
-        self.verify_loaded(cards)         # si algo no cuadra se detiene SIN pulsar ✓
+            time.sleep(0.18)
+
+    def step(self, *cards: str, level: int | None = None) -> dict | None:
+        """Arma + una o dos cartas (prefijo y sufijo caben juntas) -> ✓ aplica -> leer en Final -> ✓ devuelve.
+        level != None = mejora de nivel: comprobación estricta (protección obligatoria) y sin vía rápida.
+        Devuelve lo leído en Final, o None si no se pudo (entonces se lee en el inventario)."""
+        if level is None and self.only:
+            bad = [c for c in cards if not c.endswith(self.only)]
+            if bad:
+                raise RuntimeError(f"CANDADO: solo puedo tocar {'el prefijo' if self.only == 'prefix' else 'el sufijo'} "
+                                   f"y me pedían {', '.join(bad)}. No cargué nada.")
+        self._load(cards)
+        if level is None:
+            self.verify_loaded(cards)         # si algo no cuadra se detiene SIN pulsar ✓
+        else:
+            self.verify_upgrade(cards, level)
         if self.probe:
             raise RuntimeError("PRUEBA CORRECTA: está lo esperado y no pulsé ✓. Pulsa ✗ en el Laboratorio.")
         self.check()      # encanta
@@ -232,6 +256,31 @@ class Lab:
         self.snapshot("despues")
         self.check()      # devuelve el arma al inventario
         return w
+
+    def verify_upgrade(self, cards, level: int) -> None:
+        """Antes de ✓ en una mejora: mi arma, al nivel esperado, y la carta de PROTECCIÓN cargada (sin ella un fallo la destruye).
+        Siempre por tooltip: la protección no se da nunca por buena con una comparación de píxeles."""
+        lab, wrong = self.c["lab"], []
+        if "protect" not in cards:
+            wrong.append("la protección no está entre las cartas pedidas")
+        w = self.read_at(tuple(lab["equipment"]))
+        if w is None:
+            wrong.append("no confirmo tu arma en Equipment")
+        elif level_of(w) != level:
+            wrong.append(f"el arma está en +{level_of(w)} y esperaba +{level}")
+        found = [t for t in (self.slot_title(p) for p in (lab["upgrade"], *lab["addition"])) if t is not None]
+        print(f"  en el Laboratorio: {found or 'ninguna carta'}")
+        pending = [self.titles[c] for c in cards]
+        for title in found:
+            match = next((x for x in pending if same_card(x, title)), None)
+            if match is None:
+                wrong.append(f"hay algo que no pedí: {title or 'sin identificar'}")
+            else:
+                pending.remove(match)
+        wrong += [f"falta {x}" for x in pending]
+        shot = self.snapshot("antes_mejora")
+        if wrong:
+            raise RuntimeError(f"NO pulso ✓ (podría destruirse): {'; '.join(wrong)}. Pulsa ✗ en el Laboratorio. (captura {shot})")
 
     def snapshot(self, label: str) -> str:
         """Guarda la pantalla en logs/encantar_pasos (las 40 últimas) para poder revisar qué pasó."""
@@ -246,7 +295,7 @@ class Lab:
     def slot_title(self, pos) -> str | None:
         """Tooltip de una casilla del Laboratorio: None = vacía; '' = hay algo que no es una carta reconocible."""
         glide_to(*self.to_screen(pos), 0.15)
-        end = time.time() + 0.9
+        end = time.time() + 0.5
         while True:
             time.sleep(0.15)
             x0 = max(int(pos[0]) - 320, 0)
@@ -258,8 +307,54 @@ class Lab:
             if time.time() > end:
                 return "" if any(re.search(r"precio|transacc|armor type|^tipo", l["text"], re.I) for l in lines) else None
 
+    def lab_crops(self) -> list:
+        """Iconos de las casillas del Laboratorio (Equipment, Upgrade, Addition x2) con el mouse apartado."""
+        self.park()
+        fr, lab = self.frame(), self.c["lab"]
+        return [fr[int(y) - 12:int(y) + 12, int(x) - 12:int(x) + 12, :3].copy()
+                for x, y in (lab["equipment"], lab["upgrade"], *lab["addition"])]
+
+    def same_as_verified(self, cards) -> bool:
+        """Vía rápida: si las 4 casillas se ven idénticas a cuando ya comprobé esta misma carga con tooltips, basta."""
+        ref = self.verified.get(tuple(cards))
+        if ref is None:
+            return False
+        now = self.lab_crops()
+        return all(float(np.abs(a.astype(np.int16) - b.astype(np.int16)).mean() / 255) < 0.03 for a, b in zip(now, ref))
+
+    VERIFIED = ROOT / "assets" / "encantar" / "lab_verificado.npz"
+
+    @property
+    def verified(self) -> dict:
+        """Iconos del Laboratorio ya comprobados con tooltips (en disco: la comprobación lenta ocurre una sola vez)."""
+        if not hasattr(self, "_verified"):
+            try:
+                with np.load(self.VERIFIED) as z:
+                    self._verified = {tuple(k.split("|")[1:]): list(z[k]) for k in z.files
+                                      if k.split("|")[0] == str(self.weapon.get("uid"))}
+            except (OSError, ValueError):
+                self._verified = {}
+        return self._verified
+
+    def save_verified(self) -> None:
+        try:
+            with np.load(self.VERIFIED) as z:
+                data = {k: z[k] for k in z.files}
+        except (OSError, ValueError):
+            data = {}
+        for cards, crops in self.verified.items():
+            data["|".join((str(self.weapon.get("uid")), *cards))] = np.stack(crops)
+        np.savez_compressed(self.VERIFIED, **data)
+
     def verify_loaded(self, cards) -> None:
         """Antes de ✓: en Equipment está MI objeto, en Addition exactamente las cartas pedidas y Upgrade vacío."""
+        if self.same_as_verified(cards):
+            return
+        self._verify_slow(cards)
+        self.verified[tuple(cards)] = self.lab_crops()      # solo llega aquí si todo cuadró
+        self.save_verified()
+
+    def _verify_slow(self, cards) -> None:
         lab = self.c["lab"]
         wrong = []
         if self.read_at(tuple(lab["equipment"])) is None:
@@ -354,6 +449,51 @@ def readable(goal: dict, w: dict | None) -> bool:
     return True
 
 
+def _delta_args() -> dict:
+    """--delta-prefijo/--delta-sufijo "ataque>=5": lo que debe AÑADIR esa parte (frente al arma sin ella).
+    Se usa cuando la otra parte es libre: el total del tooltip incluye lo que aporte la otra."""
+    out = {}
+    for part, es in (("prefix", "prefijo"), ("suffix", "sufijo")):
+        specs = {}
+        for i, a in enumerate(sys.argv):
+            if a == f"--delta-{es}":
+                k, c = re.fullmatch(r"(\w+)((?:>=|<=)-?\d+)", sys.argv[i + 1]).groups()
+                specs[k] = c
+        if specs:
+            out[part] = specs
+    return out
+
+
+def delta_fail(specs: dict, w: dict, base: dict | None) -> list[str]:
+    """Condiciones de delta que no se cumplen (o que no se pueden comprobar sin la lectura base)."""
+    if base is None:
+        return [f"{k} (sin lectura base)" for k in specs]
+    bad = []
+    for key, spec in specs.items():
+        op, ref = parse_cond(spec)
+        a, b = (w["stats"].get(key) or [None])[0], (base.get(key) or [0])[0] if base.get(key) is not None else None
+        if a is None or b is None or not _OPS[op](a - b, ref):
+            bad.append(f"{key} {spec} (leído {a}, base {b})")
+    return bad
+
+
+def estimate_base(items, arma, other: str, w: dict, specs: dict) -> dict | None:
+    """Lectura base sin leer: lo que aporta la otra parte según el catálogo; None si sus bonos lo hacen ambiguo."""
+    part = {"prefix": "prefijo", "suffix": "sufijo"}[other]
+    if not w[other]:
+        return {k: [0] for k in specs}
+    item = catalogo.find(items, part, arma, w[other])
+    if item is None:
+        return None
+    out = {}
+    for key in specs:
+        cat = next((c for c, v in catalogo.VERIFIABLE.items() if v == key), None)
+        if cat is None or any(cat in b["stats"] for b in item["bonos"]):
+            return None
+        out[key] = [item["stats"].get(cat, 0)]
+    return out
+
+
 def _log_catalog(w: dict, seen: set) -> None:
     """Apunta qué números da cada combinación prefijo/sufijo (assets/encantar/catalogo.jsonl)."""
     key = (w["prefix"], w["suffix"], json.dumps(w["stats"], sort_keys=True))
@@ -366,6 +506,51 @@ def _log_catalog(w: dict, seen: set) -> None:
         f.write(json.dumps({"prefix": w["prefix"], "suffix": w["suffix"], "stats": w["stats"]}, ensure_ascii=False) + "\n")
 
 
+def upgrade(lab: "Lab") -> None:
+    """Sube el arma al nivel --mejorar (15). Si falla, la protección la deja en +10 y se vuelve a intentar hasta llegar.
+    En cada intento la protección se comprueba por tooltip; si no está, no se pulsa ✓. Se detiene si algo no cuadra.
+    La carta Enchant Chance (--suerte) se usa SOLO en el salto +14 -> +15."""
+    target = int(_arg("--mejorar", 15))
+    max_n = int(_arg("--max", 0)) or 10 ** 6
+    lab.require_lab()
+    lab.probe = "--probar" in sys.argv
+    level = level_of(lab.read())
+    stuck = 0
+    for i in range(1, max_n + 1):
+        if level is None:
+            print("No pude leer el nivel del arma; me detengo.")
+            return
+        if level >= target:
+            print(f"¡Listo! El arma está en +{level}.")
+            return
+        if level < 10:
+            print(f"El arma está en +{level} (esperaba +10 o más): algo raro, me detengo.")
+            return
+        if "protect" not in lab.titles or lab.find("protect") is None:
+            print("No veo la carta de protección (¿se acabó? ¿no la fijaste?). No gasto nada.")
+            return
+        cards = ["protect"]
+        if "--suerte" in sys.argv and level == 14:
+            if "chance" in lab.titles and lab.find("chance") is not None:
+                cards.append("chance")
+            else:
+                print("  sin cartas de Enchant Chance: sigo solo con la protección.")
+        print(f"[{i}] +{level} -> +{level + 1} con {', '.join(lab.titles[c] for c in cards)}")
+        w = lab.step(*cards, level=level)
+        w = w or lab.read()
+        new = level_of(w)
+        if new is None:
+            print("No encuentro el arma tras el intento (¿se destruyó? ¿quedó en el Laboratorio?). Me detengo: míralo tú.")
+            return
+        print(f"  resultado: +{new} ({'subió' if new > level else 'falló, bajó' if new < level else 'sin cambio'})")
+        stuck = stuck + 1 if new == level else 0
+        if stuck >= 3:
+            print("El nivel no cambia tras 3 intentos: el Laboratorio no está aplicando. Detenido.")
+            return
+        level = new
+    print(f"Fin de intentos: el arma está en +{level}.")
+
+
 def main() -> None:
     cfg = load_config()
     if "--capturar" in sys.argv:
@@ -375,11 +560,24 @@ def main() -> None:
             time.sleep(1)
         print("CAPTURA " + json.dumps({"kind": kind, "data": lab.capture_under_mouse(kind)}, ensure_ascii=False))
         return
+    if "--mejorar" in sys.argv:
+        lab = Lab(cfg)
+        if not lab.weapon.get("uid"):
+            raise SystemExit("Primero fija el arma (interfaz: botón «Fijar arma»).")
+        start_killswitch("xbutton2")
+        upgrade(lab)
+        return
     goal = _goal(cfg)
+    solo = {"prefijo": "prefix", "sufijo": "suffix"}.get(_arg("--solo"))      # solo toco esa parte; la otra ni se quita ni se tira
+    if solo:
+        goal.pop("suffix" if solo == "prefix" else "prefix", None)
+        if not goal.get(solo):
+            raise SystemExit(f"Con --solo hay que pedir un {_arg('--solo')}.")
     if not (goal.get("prefix") or goal.get("suffix") or goal.get("stats")):
         raise SystemExit("Meta vacía: usa --meta o --prefijo/--sufijo/--stat.")
-    print("Meta:", goal)
+    print("Meta:", goal, f"(solo {_arg('--solo')})" if solo else "")
     lab = Lab(cfg)
+    lab.only = solo
     if not lab.weapon.get("uid"):
         raise SystemExit("Primero fija el arma (interfaz: botón «Fijar arma»).")
     print(f"Arma fijada: {lab.weapon['base']}  UID {lab.weapon['uid']}")
@@ -402,13 +600,29 @@ def main() -> None:
     discard = "--descartar" in sys.argv     # el usuario ya miró lo que hay ahora y no traía el bono
     checked, previous, same, w = False, None, 0, None
     known = None                            # parte que ya comprobé que trae su bono
+    delta = _delta_args()
+    dpart = next(iter(delta), None)         # parte cuyo bono se mide como diferencia (la otra es libre)
+    tipo, arma = catalogo.TIPOS.get(_arg("--tipo", "Arma primaria"), ("arma", "primaria"))
+    items = catalogo.load(tipo) if delta else []
+    base: dict = {}                         # lectura del arma SIN la parte dpart (la otra parte no se toca)
     for i in range(1, max_n + 1):
         w = w or lab.read()                 # normalmente ya viene leída de la casilla Final
         if not readable(goal, w):
             return
         _log_catalog(w, seen)
         print(f"[{i}] {w['prefix'] or '-'} / {w['suffix'] or '-'}  {w['stats']}")
-        met = done(goal, w, names)[0]
+        met, force = done(goal, w, names)[0], []
+        if dpart and any(w["stats"].get(k) is None for k in delta[dpart]):
+            print("No pude leer el bono en el tooltip; me detengo para no quitar un fix bueno.")
+            return
+        if met and dpart:
+            other = "suffix" if dpart == "prefix" else "prefix"
+            if base.get(dpart) is None:
+                base[dpart] = estimate_base(items, arma, other, w, delta[dpart])
+            bad = delta_fail(delta[dpart], w, base[dpart])
+            if bad:
+                print(f"  {w[dpart]} sin el bono pedido: {'; '.join(bad)}")
+                met, force = False, [dpart]
         rejected, discard = met and discard and bool(manual), False
         if met and not rejected:
             if manual:
@@ -426,6 +640,8 @@ def main() -> None:
             known = None
         if rejected:
             parts, known = list(manual), None
+        elif force:
+            parts = force
         elif not parts:                     # los dos nombres están, pero no el total
             split = [k for k in share if share[k]["stats"]]
             if known:
@@ -434,6 +650,11 @@ def main() -> None:
                 parts = split[:1]           # quito uno; abajo se comprueba si el que queda trae su bono
             else:
                 print("Salieron los dos nombres pero no el bono completo y no sé cuál lo tiene. Detenido: decide tú.")
+                return
+        if solo:
+            parts = [k for k in parts if k == solo]
+            if not parts:
+                print("Solo puedo tocar un lado y no hay nada que cambiar ahí; me detengo.")
                 return
         if not checked:                     # antes de gastar nada: están las cartas
             wanted = [k for k in ("prefix", "suffix") if goal.get(k)] or ["prefix", "suffix"]
@@ -445,6 +666,10 @@ def main() -> None:
             checked = True
         removals = [f"rem_{k}" for k in parts if w[k]]
         after = lab.step(*removals) if removals else w        # prefijo y sufijo a la vez si hacen falta
+        if dpart in parts:                  # arma sin esa parte = lo que aporta la otra, para medir el bono
+            other = "suffix" if dpart == "prefix" else "prefix"
+            after = after or lab.read()
+            base[dpart] = after["stats"] if after and other not in parts and not after[dpart] else None
         kept = [k for k in ("prefix", "suffix") if k not in parts]
         if len(kept) == 1 and kept[0] != known and share[kept[0]]["stats"]:      # lo que se queda, ¿trae su bono?
             w = after or lab.read()

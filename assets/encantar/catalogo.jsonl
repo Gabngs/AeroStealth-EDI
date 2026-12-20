@@ -171,3 +171,14 @@
 {"prefix": "Warrior", "suffix": "Maiden", "stats": {"ataque": [23, 23], "punteria": null, "rango": [], "repeticion": [-15], "peso": [-10]}}
 {"prefix": "Warrior", "suffix": "Strong", "stats": {"ataque": [5, 5], "punteria": null, "rango": [], "repeticion": [-28], "peso": []}}
 {"prefix": "Legion", "suffix": "Lemuria", "stats": {"drop": [], "rep_sp": [], "min_adv": [], "max_adv": [], "min_std": [10], "max_std": [10]}}
+{"prefix": "", "suffix": "Warrior", "stats": {"ataque": [5, 5], "punteria": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Major", "suffix": "Warrior", "stats": {"ataque": [20, 20], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-29], "peso": []}}
+{"prefix": "", "suffix": "Warrior", "stats": {"ataque": [5, 5], "punteria": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Hydro", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Wind", "suffix": "Warrior", "stats": {"ataque": [21, 21], "punteria": [13], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Kobal", "suffix": "Warrior", "stats": {"ataque": [10, 10], "punteria": [], "rango": [], "repeticion": [-28], "peso": []}}
+{"prefix": "Warrior", "suffix": "Warrior", "stats": {"ataque": [10, 10], "punteria": [], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"punteria": [28], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
