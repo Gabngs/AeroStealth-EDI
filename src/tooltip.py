@@ -151,10 +151,22 @@ def armor_stats(frame: np.ndarray, lines: list[dict], name_ln: dict, left: int) 
     return {k: found[k] if k in found else None if k in doubt else [] for k in ARMOR_STATS}
 
 
+def _plain_names(lines: list[dict], x: float, y: float) -> list[dict]:
+    """Título del tooltip cuando no lleva «+N»: la línea inmediatamente encima de la fila «Tipo : …»."""
+    tipo = [l for l in lines if re.match(r"^\W*(tipo|type)\s*[:;]", _norm(l["text"]), re.I)]
+    if not tipo:
+        return []
+    row = min(tipo, key=lambda l: abs(l["x"] - x) + abs(l["y"] - y))
+    above = [l for l in lines if 0 < row["y"] - l["y"] < 60 and len(_norm(l["text"])) >= 3]
+    return [max(above, key=lambda l: l["y"])] if above else []
+
+
 def weapon_under(frame: np.ndarray, x: float, y: float) -> dict | None:
     """Para fijar el arma: lee el tooltip abierto junto al mouse -> {name, base, uid}."""
     lines = read_lines(frame)
     names = [l for l in lines if re.match(r"^\+\s*\d+\s+\D", _norm(l["text"]))]
+    if not names:
+        names = _plain_names(lines, x, y)      # objeto sin «+N» (nunca encantado): el título va justo sobre «Tipo : …»
     if not names:
         return None
     ln = min(names, key=lambda l: abs(l["x"] - x) + abs(l["y"] - y))
@@ -170,7 +182,7 @@ def read_weapon(frame: np.ndarray, base: str = "Pumpkin Bomb Final", near: tuple
         frame = frame[150:1080, x:x + 660]
     lines = read_lines(frame)
     name_ln = next((l for l in lines if re.search(_base_pattern(base), _norm(l["text"]), re.I)
-                    and _NAME.match(_norm(l["text"]))), None)
+                    and (_NAME.match(_norm(l["text"])) or not re.search(r"\d", _norm(l["text"])))), None)
     if not name_ln:
         return None
     pre, suf = parse_name(name_ln["text"], base)

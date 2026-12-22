@@ -51,11 +51,11 @@ def pump(proc: subprocess.Popen, log: Path) -> None:
 
 def start(kind: str, secs: int, still: bool = False):
     if kind == "bot":
-        args = ["scripts/bot.py", "--auto", str(secs), "--parar-si", str(STOP), "--traza"]
+        args = ["scripts/bot.py", "--auto", str(secs), "--parar-si", str(STOP)]
         if still:
             args.append("--quieto")
     elif kind == "panel":
-        args = ["scripts/bot.py", "--parar-si", str(STOP), "--traza"]
+        args = ["scripts/bot.py", "--parar-si", str(STOP)]
         if still:
             args.append("--quieto")
     else:

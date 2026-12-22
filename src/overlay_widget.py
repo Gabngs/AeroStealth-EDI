@@ -34,10 +34,15 @@ class BotOverlay(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.follow_game)
         self.timer.start(100)
+        self.enabled = True
+
+    def set_enabled(self, on: bool) -> None:
+        self.enabled = on
+        self.follow_game()
 
     def follow_game(self) -> None:
         hwnd = find_hwnd(self.cfg["capture"])
-        if not hwnd or user32.IsIconic(hwnd):
+        if not self.enabled or not hwnd or user32.IsIconic(hwnd):
             self.hide()
             return
         x, y, w, h = visible_rect(hwnd)

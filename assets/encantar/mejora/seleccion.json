@@ -1,0 +1,19 @@
+{
+  "cards": {
+    "upgrade": "Hyper Standard Pierce Card",
+    "protect": "Hyper Enchant Item Protect Card",
+    "chance25": "Enchant Chance +250/0 Card",
+    "chance15": ""
+  },
+  "opts": {
+    "target": 15,
+    "tries": 0,
+    "luck": true
+  },
+  "weapon": {
+    "name": "+ 10 Asmodi Dejilish Ver. 5 of Asmodi",
+    "base": "Dejilish Ver, 5",
+    "uid": "3555427",
+    "kind": "arma"
+  }
+}

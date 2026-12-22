@@ -9,7 +9,7 @@ import time
 user32 = ctypes.windll.user32
 
 VK = {"f9": 0x78, "f10": 0x79, "f11": 0x7A, "f12": 0x7B, "f18": 0x81, "f19": 0x82, "end": 0x23, "pause": 0x13,
-      "xbutton1": 0x05, "xbutton2": 0x06,  # xbutton = botones laterales del mouse
+      "rbutton": 0x02, "xbutton1": 0x05, "xbutton2": 0x06,  # xbutton = botones laterales del mouse
       "period": 0xBE, "numpad_dot": 0x6E, "plus": 0xBB, "numpad_plus": 0x6B}  # "." y "+" (teclado normal y numérico)
 
 

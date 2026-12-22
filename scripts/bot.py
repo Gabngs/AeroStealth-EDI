@@ -20,7 +20,6 @@ except Exception:  # noqa: BLE001
 from PySide6.QtCore import QObject, QTimer, Signal  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from src.air_mode import AirBot  # noqa: E402
 from src.capture import find_hwnd  # noqa: E402
 from src.config import ROOT, load_config  # noqa: E402
 from src.control import is_foreground  # noqa: E402
@@ -36,35 +35,45 @@ class _Bridge(QObject):
 def main() -> None:
     cfg = load_config()
     app = QApplication(sys.argv)
-    overlay = BotOverlay(cfg)
-    bridge = _Bridge()
-    bridge.state.connect(overlay.set_state)
-    bot = AirBot(cfg, view_cb=bridge.state.emit)                  # sirve para tierra y vuelo: la interfaz elige
+    threads = []
+
+    def make_farm():
+        """Todo lo del farmeo (modelo, captura, capa sobre el juego): el panel lo pide al elegir «Farmear»."""
+        from src.air_mode import AirBot
+        import src.bot as bot_mod
+        overlay = BotOverlay(cfg)
+        bridge = _Bridge()
+        bridge.state.connect(overlay.set_state)
+        bot = AirBot(cfg, view_cb=bridge.state.emit)              # sirve para tierra y vuelo: la interfaz elige
+        bot.bridge = bridge
+        for flag, const in (("--fuego", "FIRE_MAX_S"), ("--pausa", "COOL_S")):   # segundos de fuego seguido y de enfriamiento
+            if flag in sys.argv:
+                setattr(bot_mod, const, float(sys.argv[sys.argv.index(flag) + 1]))
+                bot.log(f"{flag} {getattr(bot_mod, const):.0f} s")
+        if "--traza" in sys.argv:                                 # solo para depurar: cuadro + decisiones cada segundo (pesa GB)
+            bot.trace_dir = ROOT / "logs" / "traza" / time.strftime("%Y%m%d_%H%M%S")
+            bot.trace_dir.mkdir(parents=True, exist_ok=True)
+            bot.log(f"Traza en {bot.trace_dir}")
+        threads.append(threading.Thread(target=bot.run, daemon=True, name="bot"))
+        threads[-1].start()
+        return bot, overlay
+
     task = "aire" if "--aire" in sys.argv else "fijar" if "--fijar" in sys.argv else "tierra"
     move = "girar" if "--quieto" in sys.argv else None            # --quieto: nunca avanza ni retrocede, solo gira
-    panel = ControlPanel(cfg, bot, lambda: quit_app(), task=task, move=move)   # sin robar el foco
+    farm = any(f in sys.argv for f in ("--auto", "--start", "--aire", "--fijar"))      # sin eso se abre en «Fixear»
+    panel = ControlPanel(cfg, make_farm, lambda: quit_app(), task=task, move=move,    # sin robar el foco
+                         view="farm" if farm else "fixear")
 
     def on_exit() -> None:
-        panel.stop_enchant()
+        panel.close_pages()
         panel.stop_record()
-        bot.shutdown()
+        panel.bot.shutdown()
 
-    start_exit_watch(cfg["controls"].get("exit_key", "plus"), on_exit=on_exit, log=bot.log,
+    start_exit_watch(cfg["controls"].get("exit_key", "plus"), on_exit=on_exit, log=panel.bot.log,
                      active_if=lambda: is_foreground(find_hwnd(cfg["capture"])))       # "+" solo con el juego al frente
-    import src.bot as bot_mod                                     # --fuego N y --pausa N: segundos de fuego seguido y de enfriamiento del arma
-    for flag, const in (("--fuego", "FIRE_MAX_S"), ("--pausa", "COOL_S")):
-        if flag in sys.argv:
-            setattr(bot_mod, const, float(sys.argv[sys.argv.index(flag) + 1]))
-            bot.log(f"{flag} {getattr(bot_mod, const):.0f} s")
-    if "--traza" in sys.argv or "--parar-si" in sys.argv:         # guarda cuadro + decisiones cada segundo en logs/traza/
-        bot.trace_dir = ROOT / "logs" / "traza" / time.strftime("%Y%m%d_%H%M%S")
-        bot.trace_dir.mkdir(parents=True, exist_ok=True)
-        bot.log(f"Traza en {bot.trace_dir}")
-    th = threading.Thread(target=bot.run, daemon=True, name="bot")
-    th.start()
 
     def quit_app(*_):
-        bot.shutdown()
+        panel.bot.shutdown()
         sys.stdout.flush()
         os._exit(0)                                             # salida limpia: sin esperar a los hilos de fondo
 
@@ -72,15 +81,15 @@ def main() -> None:
         secs = int(sys.argv[sys.argv.index("--auto") + 1]) if len(sys.argv) > sys.argv.index("--auto") + 1 else 40
 
         def auto() -> None:
-            while bot.msg in ("Iniciando…", "Calentando captura y modelo…"):
+            while panel.bot.msg in ("Iniciando…", "Calentando captura y modelo…"):
                 time.sleep(0.2)
             time.sleep(1.0)
-            bot.toggle.running = True
-            bot.log(f"[AUTO] Bot iniciado por la prueba automática ({secs} s).")
+            panel.bot.toggle.running = True
+            panel.bot.log(f"[AUTO] Bot iniciado por la prueba automática ({secs} s).")
             time.sleep(secs)
-            bot.toggle.running = False
+            panel.bot.toggle.running = False
             time.sleep(1.0)
-            bot.log("[AUTO] Fin de la prueba automática.")
+            panel.bot.log("[AUTO] Fin de la prueba automática.")
             quit_app()
 
         threading.Thread(target=auto, daemon=True, name="auto").start()
@@ -91,8 +100,8 @@ def main() -> None:
         def watch_stop() -> None:
             while not flag.exists():
                 time.sleep(0.2)
-            bot.toggle.running = False
-            bot.log("[CONSOLA] Orden de parar.")
+            panel.bot.toggle.running = False
+            panel.bot.log("[CONSOLA] Orden de parar.")
             time.sleep(1.0)
             quit_app()
 
@@ -100,11 +109,11 @@ def main() -> None:
 
     if "--start" in sys.argv:                                     # arranca ya activo, sin límite de tiempo (se para con Pausar/Cerrar)
         def start() -> None:
-            while bot.msg in ("Iniciando…", "Calentando captura y modelo…"):
+            while panel.bot.msg in ("Iniciando…", "Calentando captura y modelo…"):
                 time.sleep(0.2)
             time.sleep(1.0)
-            bot.toggle.running = True
-            bot.log("[START] Bot iniciado automáticamente.")
+            panel.bot.toggle.running = True
+            panel.bot.log("[START] Bot iniciado automáticamente.")
 
         threading.Thread(target=start, daemon=True, name="start").start()
 
@@ -112,7 +121,7 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, quit_app)
     QTimer(app, interval=200, timeout=lambda: None).start()      # deja que Python atienda Ctrl+C
-    app.aboutToQuit.connect(lambda: (bot.shutdown(), th.join(3)))
+    app.aboutToQuit.connect(lambda: (panel.bot.shutdown(), [t.join(3) for t in threads]))
     sys.exit(app.exec())
 
 

@@ -2,31 +2,37 @@
   "cards": {
     "rem_prefix": "Prefix Removal Card",
     "rem_suffix": "Suffix Removal Card",
-    "gamble_prefix": "Prefix Standar Aero Gamble",
-    "gamble_suffix": "Suffix Standar Aero Gamble",
-    "protect": "",
-    "chance": ""
+    "gamble_prefix": "Prefix Advanced Aero Gamble",
+    "gamble_suffix": "Suffix Advanced Aero Gamble"
   },
   "goal": {
-    "solo": "sufijo",
+    "solo": null,
     "kind": "Arma primaria",
-    "prefix": "",
-    "suffix": "Warrior",
+    "prefix": "Wrath",
+    "suffix": "Wrath",
+    "alt": {
+      "prefijo": "",
+      "sufijo": ""
+    },
     "bonos": {
       "prefijo": [
         1
       ],
       "sufijo": [
         1
-      ]
+      ],
+      "prefijo2": [
+        1
+      ],
+      "sufijo2": []
     },
     "limit": 0,
     "por_tipo": {}
   },
   "weapon": {
-    "name": "+ 10 of Kxai Epperiel V5 of Force",
-    "base": "Epperiel V5",
-    "uid": "2446179",
+    "name": "Bawoo Revision",
+    "base": "Bawoo Revision",
+    "uid": "4842112",
     "kind": "arma"
   }
 }

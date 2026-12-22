@@ -67,7 +67,7 @@ def _target_desc(cfg: dict) -> str:
 
 # ---------- captura ----------
 class ScreenCapture:
-    """Se usa desde el hilo del worker; la captura por ventana corre en su propio hilo interno."""
+    """Se llama desde un solo hilo; la captura por ventana corre en su propio hilo interno."""
 
     def __init__(self, cfg: dict):
         self.cfg = cfg
@@ -94,7 +94,7 @@ class ScreenCapture:
         hwnd = find_hwnd(self.cfg)
         if hwnd is None:
             raise RuntimeError(f"No encuentro {_target_desc(self.cfg)}. ¿Está abierto el juego? "
-                               "(scripts/listar_ventanas.py muestra los nombres)")
+                               "(revisa capture.process_name en config.yaml)")
         def on_frame_arrived(frame, _control):
             bgr = np.ascontiguousarray(frame.frame_buffer[:, :, :3])
             with self._lock:

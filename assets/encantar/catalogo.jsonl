@@ -182,3 +182,378 @@
 {"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
 {"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
 {"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Fear", "stats": {"ataque": [30, 30], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Rake", "stats": {"ataque": [22, 22], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Sharpshooter", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [13], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Sharpshooter", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [13], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Evil", "stats": {"ataque": [25, 25], "punteria": [25], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Legend", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Assault", "stats": {"ataque": [23, 23], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Slayer", "stats": {"ataque": [23, 23], "punteria": [24], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Chief", "stats": {"ataque": [5, 5], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-27], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Agareth", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Crazy", "stats": {"ataque": [21, 21], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Tobit", "stats": {"ataque": [5, 5], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-26], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Partisan", "stats": {"ataque": [24, 24], "punteria": [23], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Crimson", "stats": {"ataque": [23, 23], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Attack", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-29], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Rukieper", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Fate", "stats": {"ataque": [21, 21], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Blade", "stats": {"ataque": [13, 13], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Eruption", "stats": {"ataque": [22, 22], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Max", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-30], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Sabbath", "stats": {"ataque": [22, 22], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Ares", "stats": {"ataque": [23, 23], "punteria": [25], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Rukieper", "stats": {"ataque": [18, 18], "punteria": [20], "penetracion": [], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Aloken", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Drain", "stats": {"ataque": [24, 24], "punteria": [24], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Aloken", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Master", "stats": {"ataque": [25, 25], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Revolver", "stats": {"ataque": [22, 22], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Helix", "stats": {"ataque": [24, 24], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Strong", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-28], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Wind", "stats": {"ataque": [21, 21], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Fate", "stats": {"ataque": [21, 21], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Royal", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-28], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [10, 10], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [10, 10], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [10, 10], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [10, 10], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Warrior", "stats": {"ataque": [28, 28], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Downfall", "stats": {"ataque": [5, 5], "punteria": [28], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Royal", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-28], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Scream", "stats": {"ataque": [23, 23], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Strong", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-28], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Attack", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-29], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Raven", "stats": {"ataque": [21, 21], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Evil", "stats": {"ataque": [25, 25], "punteria": [25], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Proson", "stats": {"ataque": [16, 16], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Max", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-30], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Glacial", "stats": {"ataque": [5, 5], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-28], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Bio", "stats": {"ataque": [5, 5], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-30], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Black", "stats": {"ataque": [23, 23], "punteria": [33], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Wrath", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Hydro", "stats": {"ataque": [28, 28], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Fader", "stats": {"ataque": [29, 29], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Fear", "stats": {"ataque": [30, 30], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Hell", "stats": {"ataque": [5, 5], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-27], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Aloken", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Hound", "stats": {"ataque": [5, 5], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Scream", "stats": {"ataque": [23, 23], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Diablo", "stats": {"ataque": [22, 22], "punteria": [25], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Agareth", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Sharpshooter", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [13], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Rukieper", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-30], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Royal", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-28], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Hydro", "stats": {"ataque": [28, 28], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Fate", "stats": {"ataque": [21, 21], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Acanthus", "stats": {"ataque": [23, 23], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Ghost", "stats": {"ataque": [21, 21], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Eruption", "stats": {"ataque": [22, 22], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Rukieper", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Mareves", "stats": {"ataque": [19, 19], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-29], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Hound", "stats": {"ataque": [10, 10], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Max", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Tobit", "stats": {"ataque": [5, 5], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-26], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Major", "stats": {"ataque": [20, 20], "punteria": [20], "penetracion": [], "rango": [], "repeticion": [-29], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Sabbath", "stats": {"ataque": [22, 22], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Oriax", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-22], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Proson", "stats": {"ataque": [16, 16], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Rage", "stats": {"ataque": [25, 25], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Aloken", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Squire", "stats": {"ataque": [19, 19], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-30], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Storm", "stats": {"ataque": [22, 22], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Aegis", "stats": {"ataque": [25, 25], "punteria": [23], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Estaban", "stats": {"ataque": [14, 14], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Tobit", "stats": {"ataque": [5, 5], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-26], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Poison", "stats": {"ataque": [5, 5], "punteria": [33], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Zeplin", "stats": {"ataque": [21, 21], "punteria": [31], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Black", "stats": {"ataque": [23, 23], "punteria": [33], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Crazy", "stats": {"ataque": [21, 21], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Proson", "stats": {"ataque": [16, 16], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Storm", "stats": {"ataque": [22, 22], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Scream", "stats": {"ataque": [23, 23], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Royal", "stats": {"ataque": [20, 20], "punteria": [20], "penetracion": [], "rango": [], "repeticion": [-28], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Ghost", "stats": {"ataque": [21, 21], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Hydro", "stats": {"ataque": [28, 28], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Fader", "stats": {"ataque": [29, 29], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Tobit", "stats": {"ataque": [10, 10], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-26], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Shadow", "stats": {"ataque": [24, 24], "punteria": [25], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Drain", "stats": {"ataque": [24, 24], "punteria": [24], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Fader", "stats": {"ataque": [29, 29], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Elemental", "stats": {"ataque": [17, 17], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-22], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Attack", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-29], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Shadow", "stats": {"ataque": [24, 24], "punteria": [25], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Legend", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-30], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Grain", "stats": {"ataque": [25, 25], "punteria": [24], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Super", "stats": {"ataque": [22, 22], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Hound", "stats": {"ataque": [5, 5], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-30], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Ares", "stats": {"ataque": [23, 23], "punteria": [25], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Luciper", "stats": {"ataque": [24, 24], "punteria": [34], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Major", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-29], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Sharpshooter", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [13], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Silence", "stats": {"ataque": [5, 5], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-29], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Crazy", "stats": {"ataque": [21, 21], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Silence", "stats": {"ataque": [5, 5], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-29], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Chiron", "stats": {"ataque": [17, 17], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-23], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Grain", "stats": {"ataque": [25, 25], "punteria": [24], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Punch", "stats": {"ataque": [22, 22], "punteria": [32], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "of Kxai", "suffix": "Raven", "stats": {"ataque": [21, 21], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Eruption", "stats": {"ataque": [22, 22], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "of Kxai", "suffix": "Raven", "stats": {"ataque": [21, 21], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "", "suffix": "", "stats": {"ataque": [], "punteria": [], "penetracion": [], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Super", "suffix": "Aloken", "stats": {"ataque": [32, 32], "punteria": [13], "penetracion": [13], "rango": [], "repeticion": [], "peso": [-10]}}
+{"prefix": "Ares", "suffix": "Mareves", "stats": {"ataque": [32, 32], "punteria": [10], "penetracion": [], "rango": [], "repeticion": [-19], "peso": [-10]}}
+{"prefix": "Hound", "suffix": "Agareth", "stats": {"ataque": [13, 13], "punteria": [], "penetracion": [28], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Proson", "suffix": "Black", "stats": {"ataque": [29, 29], "punteria": [18], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Fader", "suffix": "Partisan", "stats": {"ataque": [43, 43], "punteria": [8], "penetracion": [], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Luciper", "suffix": "Drain", "stats": {"ataque": [38, 38], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Hydro", "suffix": "Asmodi", "stats": {"ataque": [38, 38], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Shoot", "suffix": "Fate", "stats": {"ataque": [16, 16], "punteria": [30], "penetracion": [11], "rango": [], "repeticion": [], "peso": [-10]}}
+{"prefix": "Master", "suffix": "Evil", "stats": {"ataque": [40, 40], "punteria": [24], "penetracion": [], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Legend", "suffix": "Wind", "stats": {"ataque": [16, 16], "punteria": [28], "penetracion": [], "rango": [], "repeticion": [-15], "peso": [-10]}}
+{"prefix": "Tobit", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-16], "peso": []}}
+{"prefix": "Max", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Attack", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-19], "peso": []}}
+{"prefix": "Max", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": [-10]}}
+{"prefix": "Ares", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [10], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Aloken", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [28], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Major", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [5], "penetracion": [15], "rango": [], "repeticion": [-19], "peso": []}}
+{"prefix": "Sharpshooter", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [15], "penetracion": [28], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Darkness", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Warrior", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Cobalt", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Legend", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Proson", "suffix": "Asmodi", "stats": {"ataque": [26, 26], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Fader", "suffix": "Asmodi", "stats": {"ataque": [39, 39], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "of Faders", "suffix": "Asmodi", "stats": {"ataque": [39, 39], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Lacuna", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Crazy", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Tiger", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Arcane", "suffix": "Asmodi", "stats": {"ataque": [23, 23], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Slayer", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [9], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Force", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Fate", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Lacuna", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Proson", "suffix": "Asmodi", "stats": {"ataque": [26, 26], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Rake", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [12], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Rukieper", "suffix": "Asmodi", "stats": {"ataque": [28, 28], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Luciper", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [19], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Crazy", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Mareves", "suffix": "Asmodi", "stats": {"ataque": [29, 29], "punteria": [5], "penetracion": [15], "rango": [], "repeticion": [-19], "peso": []}}
+{"prefix": "Downfall", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [13], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Royal", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-18], "peso": [-10]}}
+{"prefix": "Silence", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-19], "peso": []}}
+{"prefix": "Proson", "suffix": "Asmodi", "stats": {"ataque": [26, 26], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Baehr", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [26], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Fader", "suffix": "Asmodi", "stats": {"ataque": [39, 39], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Raven", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Assault", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Balam", "suffix": "Asmodi", "stats": {"ataque": [29, 29], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-12], "peso": []}}
+{"prefix": "ShootingStar", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-18], "peso": []}}
+{"prefix": "Fear", "suffix": "Asmodi", "stats": {"ataque": [40, 40], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "MegaStorm", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Fate", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Agareth", "suffix": "Asmodi", "stats": {"ataque": [28, 28], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "of Omicron", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-19], "peso": [-10]}}
+{"prefix": "Tobit", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-16], "peso": [-10]}}
+{"prefix": "Aegis", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [8], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Squire", "suffix": "Asmodi", "stats": {"ataque": [29, 29], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": [-10]}}
+{"prefix": "Slayer", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [9], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Zeppelin", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [16], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Aloken", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [28], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Kobal", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-18], "peso": []}}
+{"prefix": "Eruption", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Royal", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-18], "peso": []}}
+{"prefix": "Assault", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Warrior", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Slayer", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [9], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Hound", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [28], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Hydro", "suffix": "Asmodi", "stats": {"ataque": [38, 38], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Wrath", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [15], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Mareves", "suffix": "Asmodi", "stats": {"ataque": [29, 29], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-19], "peso": []}}
+{"prefix": "Asmodi", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Agareth", "suffix": "Asmodi", "stats": {"ataque": [28, 28], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Raven", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Wisdom", "suffix": "Asmodi", "stats": {"ataque": [25, 25], "punteria": [12], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Raven", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Eris", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [7], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Sharpshooter", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [28], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Revolver", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Volac", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Bio", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [14], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Mareves", "suffix": "Asmodi", "stats": {"ataque": [29, 29], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-19], "peso": [-10]}}
+{"prefix": "Downfall", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [13], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Eruption", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Grand", "suffix": "Asmodi", "stats": {"ataque": [29, 29], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Warrior", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-20], "peso": [-10]}}
+{"prefix": "Rukieper", "suffix": "Asmodi", "stats": {"ataque": [28, 28], "punteria": [5], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Downfall", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [13], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Crimson", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Zeppelin", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [16], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Drake", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Rake", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Wind", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Darkness", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Rake", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [12], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Tobit", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-16], "peso": []}}
+{"prefix": "Scream", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [12], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Meteo", "suffix": "Asmodi", "stats": {"ataque": [20, 20], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Crimson", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Punch", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [17], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Spike", "suffix": "Asmodi", "stats": {"ataque": [24, 24], "punteria": [12], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Punch", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [17], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Acanthus", "suffix": "Asmodi", "stats": {"ataque": [33, 33], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Rage", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Zeplin", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [16], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Super", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Drain", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [9], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Crazy", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Mercury", "suffix": "Asmodi", "stats": {"ataque": [28, 28], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Dispel", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-18], "peso": []}}
+{"prefix": "Aloken", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [28], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Sharpshooter", "suffix": "Asmodi", "stats": {"ataque": [15, 15], "punteria": [15], "penetracion": [28], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wind", "suffix": "Asmodi", "stats": {"ataque": [31, 31], "punteria": [13], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Aegis", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [8], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Sabbath", "suffix": "Asmodi", "stats": {"ataque": [32, 32], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Tomcat", "suffix": "Asmodi", "stats": {"ataque": [35, 35], "punteria": [12], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Fear", "suffix": "Asmodi", "stats": {"ataque": [40, 40], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": [-10]}}
+{"prefix": "Helix", "suffix": "Asmodi", "stats": {"ataque": [34, 34], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Asmodi", "suffix": "Asmodi", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [30], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "", "suffix": "", "stats": {"ataque": [], "punteria": [], "penetracion": [], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Sabbath", "suffix": "Rage", "stats": {"ataque": [37, 37], "punteria": [30], "penetracion": [], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Berserk", "suffix": "Partisan", "stats": {"ataque": [34, 34], "punteria": [8], "penetracion": [], "rango": [], "repeticion": [-16], "peso": []}}
+{"prefix": "Punch", "suffix": "Mareves", "stats": {"ataque": [31, 31], "punteria": [17], "penetracion": [], "rango": [10], "repeticion": [-19], "peso": []}}
+{"prefix": "Aloken", "suffix": "Fear", "stats": {"ataque": [40, 40], "punteria": [], "penetracion": [13], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "ShootingStar", "suffix": "Sharpshooter", "stats": {"ataque": [], "punteria": [30], "penetracion": [13], "rango": [10], "repeticion": [-13], "peso": []}}
+{"prefix": "Mareves", "suffix": "Diablo", "stats": {"ataque": [31, 31], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Navas", "suffix": "Aloken", "stats": {"ataque": [35, 35], "punteria": [20], "penetracion": [13], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Tomcat", "suffix": "Hydro", "stats": {"ataque": [43, 43], "punteria": [12], "penetracion": [], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Rukieper", "suffix": "Fear", "stats": {"ataque": [38, 38], "punteria": [5], "penetracion": [], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Drain", "suffix": "Ghost", "stats": {"ataque": [35, 35], "punteria": [21], "penetracion": [], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Attack", "suffix": "Downfall", "stats": {"ataque": [], "punteria": [28], "penetracion": [15], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Crazy", "suffix": "Tobit", "stats": {"ataque": [21, 21], "punteria": [11], "penetracion": [15], "rango": [], "repeticion": [-16], "peso": []}}
+{"prefix": "Fighter", "suffix": "Raven", "stats": {"ataque": [35, 35], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Wrath", "suffix": "Legend", "stats": {"ataque": [], "punteria": [30], "penetracion": [15], "rango": [20], "repeticion": [-15], "peso": []}}
+{"prefix": "Major", "suffix": "Tobit", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [15], "rango": [10], "repeticion": [-25], "peso": []}}
+{"prefix": "Super", "suffix": "Strong", "stats": {"ataque": [17, 17], "punteria": [28], "penetracion": [], "rango": [10], "repeticion": [-13], "peso": []}}
+{"prefix": "Force", "suffix": "Mareves", "stats": {"ataque": [32, 32], "punteria": [13], "penetracion": [], "rango": [10], "repeticion": [-14], "peso": []}}
+{"prefix": "Crazy", "suffix": "Zeppelin", "stats": {"ataque": [32, 32], "punteria": [27], "penetracion": [], "rango": [10], "repeticion": [-5], "peso": []}}
+{"prefix": "Eruption", "suffix": "Luciper", "stats": {"ataque": [36, 36], "punteria": [30], "penetracion": [], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Mareves", "suffix": "Max", "stats": {"ataque": [29, 29], "punteria": [5], "penetracion": [], "rango": [10], "repeticion": [-29], "peso": []}}
+{"prefix": "Major", "suffix": "Sabbath", "stats": {"ataque": [32, 32], "punteria": [15], "penetracion": [], "rango": [], "repeticion": [-19], "peso": []}}
+{"prefix": "Hound", "suffix": "Ghost", "stats": {"ataque": [16, 16], "punteria": [12], "penetracion": [13], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Royal", "suffix": "Hydro", "stats": {"ataque": [38, 38], "punteria": [], "penetracion": [], "rango": [10], "repeticion": [-18], "peso": []}}
+{"prefix": "Rake", "suffix": "Fate", "stats": {"ataque": [33, 33], "punteria": [27], "penetracion": [], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Zeppelin", "suffix": "Downfall", "stats": {"ataque": [16, 16], "punteria": [29], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Fader", "suffix": "Hydro", "stats": {"ataque": [47, 47], "punteria": [], "penetracion": [], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Mareves", "suffix": "Mareves", "stats": {"ataque": [28, 28], "punteria": [], "penetracion": [], "rango": [20], "repeticion": [-28], "peso": []}}
+{"prefix": "Corona", "suffix": "Attack", "stats": {"ataque": [13, 13], "punteria": [33], "penetracion": [], "rango": [10], "repeticion": [-14], "peso": []}}
+{"prefix": "Hydro", "suffix": "Crazy", "stats": {"ataque": [39, 39], "punteria": [11], "penetracion": [], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Aloken", "suffix": "Fate", "stats": {"ataque": [31, 31], "punteria": [15], "penetracion": [13], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Hydro", "suffix": "Hydro", "stats": {"ataque": [46, 46], "punteria": [], "penetracion": [], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Aloken", "suffix": "Proson", "stats": {"ataque": [26, 26], "punteria": [], "penetracion": [28], "rango": [10], "repeticion": [-5], "peso": []}}
+{"prefix": "Lords", "suffix": "Tomcat", "stats": {"ataque": [20, 20], "punteria": [22], "penetracion": [], "rango": [], "repeticion": [-17], "peso": []}}
+{"prefix": "Shooting Star", "suffix": "Proson", "stats": {"ataque": [16, 16], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-18], "peso": []}}
+{"prefix": "Major", "suffix": "Judgement", "stats": {"ataque": [15, 15], "punteria": [19], "penetracion": [], "rango": [], "repeticion": [-27], "peso": []}}
+{"prefix": "Aloken", "suffix": "Hound", "stats": {"ataque": [15, 15], "punteria": [], "penetracion": [26], "rango": [10], "repeticion": [-15], "peso": []}}
+{"prefix": "Katar", "suffix": "Proson", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Bio", "suffix": "Fear", "stats": {"ataque": [25, 25], "punteria": [14], "penetracion": [], "rango": [20], "repeticion": [-15], "peso": []}}
+{"prefix": "Bite", "suffix": "Silence", "stats": {"ataque": [], "punteria": [26], "penetracion": [], "rango": [], "repeticion": [-26], "peso": []}}
+{"prefix": "Sharpshooter", "suffix": "Squire", "stats": {"ataque": [14, 14], "punteria": [15], "penetracion": [13], "rango": [20], "repeticion": [-15], "peso": []}}
+{"prefix": "Diablo", "suffix": "Darkness", "stats": {"ataque": [36, 36], "punteria": [21], "penetracion": [], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Navas", "suffix": "Fighter", "stats": {"ataque": [39, 39], "punteria": [32], "penetracion": [], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Asmodi", "suffix": "Aloken", "stats": {"ataque": [30, 30], "punteria": [], "penetracion": [28], "rango": [10], "repeticion": [-5], "peso": []}}
+{"prefix": "Diablo", "suffix": "Minor", "stats": {"ataque": [30, 30], "punteria": [10], "penetracion": [], "rango": [], "repeticion": [-13], "peso": []}}
+{"prefix": "Hell", "suffix": "Ares", "stats": {"ataque": [18, 18], "punteria": [24], "penetracion": [], "rango": [], "repeticion": [-17], "peso": []}}
+{"prefix": "Revolver", "suffix": "Warrior", "stats": {"ataque": [17, 17], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Hydro", "suffix": "Cluster", "stats": {"ataque": [31, 31], "punteria": [12], "penetracion": [], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Downfall", "suffix": "Hydro", "stats": {"ataque": [23, 23], "punteria": [13], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Hydro", "suffix": "Fader", "stats": {"ataque": [47, 47], "punteria": [], "penetracion": [], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Raven", "suffix": "Zeppelin", "stats": {"ataque": [32, 32], "punteria": [30], "penetracion": [], "rango": [10], "repeticion": [-5], "peso": []}}
+{"prefix": "Hydro", "suffix": "Hound", "stats": {"ataque": [23, 23], "punteria": [], "penetracion": [13], "rango": [10], "repeticion": [-15], "peso": []}}
+{"prefix": "Zeppelin", "suffix": "Wrath", "stats": {"ataque": [16, 16], "punteria": [31], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Squire", "suffix": "Fader", "stats": {"ataque": [38, 38], "punteria": [], "penetracion": [], "rango": [10], "repeticion": [-15], "peso": []}}
+{"prefix": "Lacuna", "suffix": "Si lence", "stats": {"ataque": [24, 24], "punteria": [29], "penetracion": [], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Attack", "suffix": "Punch", "stats": {"ataque": [17, 17], "punteria": [32], "penetracion": [], "rango": [20], "repeticion": [-14], "peso": []}}
+{"prefix": "Asmodi", "suffix": "Sharpshooter", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [28], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Crimson", "suffix": "Scream", "stats": {"ataque": [36, 36], "punteria": [23], "penetracion": [], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Mega Storm", "suffix": "Squire", "stats": {"ataque": [31, 31], "punteria": [14], "penetracion": [], "rango": [10], "repeticion": [-15], "peso": []}}
+{"prefix": "Shadow", "suffix": "Tobit", "stats": {"ataque": [19, 19], "punteria": [10], "penetracion": [15], "rango": [10], "repeticion": [-16], "peso": []}}
+{"prefix": "Proson", "suffix": "Hydro", "stats": {"ataque": [34, 34], "punteria": [], "penetracion": [15], "rango": [], "repeticion": [-10], "peso": []}}
+{"prefix": "Tobit", "suffix": "Strong", "stats": {"ataque": [], "punteria": [15], "penetracion": [15], "rango": [10], "repeticion": [-24], "peso": []}}
+{"prefix": "Hound", "suffix": "Crazy", "stats": {"ataque": [16, 16], "punteria": [11], "penetracion": [13], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Proson", "suffix": "Mareves", "stats": {"ataque": [25, 25], "punteria": [5], "penetracion": [15], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Hydro", "suffix": "Hound", "stats": {"ataque": [28, 28], "punteria": [], "penetracion": [13], "rango": [], "repeticion": [-20], "peso": []}}
+{"prefix": "Wrath", "suffix": "Fader", "stats": {"ataque": [29, 29], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Hound", "stats": {"ataque": [5, 5], "punteria": [15], "penetracion": [28], "rango": [10], "repeticion": [-15], "peso": []}}
+{"prefix": "Wrath", "suffix": "Hard", "stats": {"ataque": [24, 24], "punteria": [29], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Crimson", "stats": {"ataque": [23, 23], "punteria": [26], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Mareves", "stats": {"ataque": [19, 19], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Wrath", "suffix": "Royal", "stats": {"ataque": [20, 20], "punteria": [20], "penetracion": [15], "rango": [], "repeticion": [-13], "peso": []}}
+{"prefix": "Wrath", "suffix": "Ghost", "stats": {"ataque": [21, 21], "punteria": [27], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Squire", "stats": {"ataque": [19, 19], "punteria": [15], "penetracion": [15], "rango": [10], "repeticion": [-15], "peso": []}}
+{"prefix": "Wrath", "suffix": "Navas", "stats": {"ataque": [25, 25], "punteria": [35], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Fader", "stats": {"ataque": [29, 29], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Attack", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [15], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Wrath", "suffix": "Sharpshooter", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [28], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Ares", "stats": {"ataque": [23, 23], "punteria": [25], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Zeplin", "stats": {"ataque": [21, 21], "punteria": [31], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Super", "stats": {"ataque": [22, 22], "punteria": [28], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Sharpshooter", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [28], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Punch", "stats": {"ataque": [22, 22], "punteria": [32], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Wind", "stats": {"ataque": [21, 21], "punteria": [28], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Agareth", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [30], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Attack", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [15], "rango": [10], "repeticion": [-14], "peso": []}}
+{"prefix": "Wrath", "suffix": "Fear", "stats": {"ataque": [30, 30], "punteria": [15], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Super", "stats": {"ataque": [22, 22], "punteria": [28], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Shadow", "stats": {"ataque": [24, 24], "punteria": [25], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Hydro", "stats": {"ataque": [28, 28], "punteria": [15], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Sharpshooter", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [28], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Fighter", "stats": {"ataque": [24, 24], "punteria": [27], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Navas", "stats": {"ataque": [25, 25], "punteria": [35], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Downfall", "stats": {"ataque": [5, 5], "punteria": [28], "penetracion": [30], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Mareves", "stats": {"ataque": [19, 19], "punteria": [15], "penetracion": [15], "rango": [10], "repeticion": [-14], "peso": []}}
+{"prefix": "Wrath", "suffix": "Kxai", "stats": {"ataque": [17, 17], "punteria": [15], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Hound", "stats": {"ataque": [5, 5], "punteria": [15], "penetracion": [28], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Wrath", "suffix": "Hydro", "stats": {"ataque": [28, 28], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Rake", "stats": {"ataque": [22, 22], "punteria": [27], "penetracion": [15], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Meteo", "stats": {"ataque": [5, 5], "punteria": [28], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Wrath", "suffix": "Crimson", "stats": {"ataque": [23, 23], "punteria": [26], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Zagan", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-8], "peso": []}}
+{"prefix": "Wrath", "suffix": "Tachyon", "stats": {"ataque": [5, 5], "punteria": [24], "penetracion": [15], "rango": [], "repeticion": [-15], "peso": []}}
+{"prefix": "Wrath", "suffix": "Wind", "stats": {"ataque": [21, 21], "punteria": [28], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Master", "stats": {"ataque": [25, 25], "punteria": [29], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Aloken", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [28], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Fate", "stats": {"ataque": [21, 21], "punteria": [30], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Navas", "stats": {"ataque": [25, 25], "punteria": [35], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Force", "stats": {"ataque": [23, 23], "punteria": [28], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Attack", "stats": {"ataque": [5, 5], "punteria": [30], "penetracion": [15], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Wrath", "suffix": "Major", "stats": {"ataque": [20, 20], "punteria": [15], "penetracion": [15], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Wrath", "suffix": "Lacuna", "stats": {"ataque": [24, 24], "punteria": [30], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Silence", "stats": {"ataque": [10, 10], "punteria": [29], "penetracion": [15], "rango": [], "repeticion": [-14], "peso": []}}
+{"prefix": "Wrath", "suffix": "Bio", "stats": {"ataque": [5, 5], "punteria": [29], "penetracion": [15], "rango": [10], "repeticion": [-15], "peso": []}}
+{"prefix": "Wrath", "suffix": "Agareth", "stats": {"ataque": [18, 18], "punteria": [15], "penetracion": [30], "rango": [], "repeticion": [-5], "peso": []}}
+{"prefix": "Wrath", "suffix": "Fighter", "stats": {"ataque": [24, 24], "punteria": [27], "penetracion": [15], "rango": [], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Maiden", "stats": {"ataque": [23, 23], "punteria": [30], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Sabbath", "stats": {"ataque": [22, 22], "punteria": [30], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Fader", "stats": {"ataque": [29, 29], "punteria": [15], "penetracion": [15], "rango": [10], "repeticion": [], "peso": []}}
+{"prefix": "Wrath", "suffix": "Wrath", "stats": {"ataque": [10, 10], "punteria": [30], "penetracion": [30], "rango": [], "repeticion": [], "peso": []}}

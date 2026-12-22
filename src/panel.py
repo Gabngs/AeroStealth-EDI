@@ -1,4 +1,4 @@
-"""Interfaz superpuesta: elegir tarea, movimiento y duración, Iniciar / Pausar / Cerrar y Grabar tu partida.
+"""Interfaz única superpuesta, con tres vistas (Farmear / Fixear / Encantar): elegir tarea, movimiento y duración, Iniciar / Pausar / Cerrar y Grabar tu partida.
 Va translúcida en la esquina superior izquierda del juego y NO roba el foco al hacer clic, así el juego sigue al frente. Por eso todo son
 botones (un cuadro de texto necesitaría el foco). Con el bot activo se oculta (la mira es el cursor y el panel estorbaría); la tecla de
 pausa (".") lo detiene y lo vuelve a mostrar. Al grabar o encantar se encoge a una sola fila."""
@@ -6,8 +6,10 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
+from types import SimpleNamespace
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QProcess, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -16,7 +18,8 @@ from .config import ROOT
 from .control import user32
 from .overlay_widget import visible_rect
 
-TASKS = [("tierra", "Farmear"), ("aire", "Farmear en vuelo"), ("fijar", "Probar fijado"), ("encantar", "Encantar")]
+TASKS = [("tierra", "Farmear"), ("aire", "Farmear en vuelo"), ("fijar", "Probar fijado")]
+VIEWS = [("farm", "Farmear"), ("fixear", "Fixear"), ("encantar", "Encantar")]     # vistas de la misma interfaz
 MOVES = [("quieto", "Quieto"), ("girar", "Solo girar"), ("libre", "Libre")]
 MOVE_HELP = {"quieto": "Solo mueve el mouse: no pulsa W/A/S/D.",
              "girar": "Gira con A/D a buscar enemigos; no avanza ni retrocede.",
@@ -26,7 +29,8 @@ TRIES = [1, 5, 10, 25, 50, 100, 200, 500]
 SHUTDOWN_S = 120                                       # cuenta atrás del apagado, para poder cancelarlo
 REC_MAX_S, REC_FPS, REC_WAIT_S = 1800, 5, 3            # grabación: tope, cuadros por segundo y espera inicial
 REC_STOP = ROOT / "logs" / "control" / "parar_grabacion.flag"
-PANEL_BG = (20, 24, 32, 165)                           # fondo translúcido (RGBA)
+PANEL_BG = (20, 24, 32, 165)
+LAB_BG = (24, 28, 38, 240)                             # en Fixear / Encantar el fondo es casi opaco                           # fondo translúcido (RGBA)
 PANEL_TOP = 0.18                                       # altura (fracción del juego): justo debajo de la vida y la munición
 
 _STYLE = """
@@ -59,16 +63,33 @@ def move_from_config(controls: dict) -> str:
     return "girar" if controls.get("turn_scan", False) else "quieto"
 
 
+class _NoFarm:
+    """Lo que el panel necesita mientras no se ha pedido farmear: ni modelo, ni captura, ni capa sobre el juego."""
+    msg, panel_rect = "", None
+
+    def __init__(self, cfg: dict):
+        self.cfg, self.toggle = cfg, SimpleNamespace(running=False)
+
+    def log(self, msg: str) -> None:
+        print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+    def shutdown(self) -> None:
+        pass
+
+
 class ControlPanel(QWidget):
-    def __init__(self, cfg: dict, bot, quit_cb, task: str = "tierra", move: str | None = None):
+    def __init__(self, cfg: dict, make_farm, quit_cb, task: str = "tierra", move: str | None = None, view: str = "fixear"):
+        """make_farm() -> (bot, capa): solo se llama la primera vez que se elige «Farmear»."""
         super().__init__()
-        self.cfg, self.bot, self.quit_cb = cfg, bot, quit_cb
+        self.cfg, self.quit_cb, self.make_farm = cfg, quit_cb, make_farm
+        self.bot, self.overlay = _NoFarm(cfg), None
         self.task, self.move_mode = task, move or move_from_config(cfg["controls"])
         self.use_siege = cfg["controls"].get("use_siege", True)
         self.metas = list((cfg.get("encantar") or {}).get("metas") or {})
         self.meta_i, self.tries_i, self.min_i = 0, 0, 0
         self.left_s, self.last_tick = 0.0, time.time()
-        self.enchant: subprocess.Popen | None = None
+        self.view = "farm"
+        self.pages: dict = {}                              # vistas Fixear / Encantar, creadas al abrirlas
         self.recorder: subprocess.Popen | None = None
         self.rec_t0 = 0.0
         self.shutting_down = False
@@ -82,6 +103,13 @@ class ControlPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(6, 4, 6, 4)
         lay.setSpacing(4)
+
+        self.row_view, self.view_buttons = self._choice_row("Vista", VIEWS, self.view, self.set_view)
+        lay.addWidget(self.row_view)
+        self.lab_box = QWidget()                           # aquí viven las páginas Fixear / Encantar
+        QVBoxLayout(self.lab_box).setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.lab_box)
+        self.lab_box.hide()
 
         top = QHBoxLayout()
         self.b_start = self._button("▶ Iniciar", self.on_start, "start")
@@ -126,12 +154,16 @@ class ControlPanel(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(100)
+        if view == "farm":
+            self._farm(True)
+        else:
+            self.set_view(view)
 
     def paintEvent(self, _) -> None:
         p = QPainter(self)                                # a mano: la hoja de estilos no pinta una ventana translúcida
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(*PANEL_BG))
+        p.setBrush(QColor(*(PANEL_BG if self.view == "farm" else LAB_BG)))
         p.drawRoundedRect(self.rect(), 10, 10)
 
     # ---- construcción ----
@@ -199,17 +231,60 @@ class ControlPanel(QWidget):
         self.b_meta.setText(self.metas[self.meta_i] if self.metas else "(sin metas)")
         n = TRIES[self.tries_i]
         self.l_tries.setText(f"{n} intento{'s' if n > 1 else ''}")
-        self.move_help.setText("Cada intento gasta cartas. Abre antes el Laboratorio." if self.task == "encantar"
-                               else MOVE_HELP[self.move_mode] if self.task == "tierra" else "")
+        self.move_help.setText(MOVE_HELP[self.move_mode] if self.task == "tierra" else "")
         self._compact = None                              # recalcular qué filas se ven
+
+    # ---- vistas ----
+    def _farm(self, on: bool) -> None:
+        """Enciende o apaga el rastreo (captura, detector y capa de cajas y mira). Se crea la primera vez que se pide."""
+        if on and self.overlay is None:
+            self.bot, self.overlay = self.make_farm()
+            self.apply()
+        if self.overlay is not None:
+            self.bot.idle = not on
+            self.overlay.set_enabled(on)
+
+    def _page(self, key: str):
+        """Crea (la primera vez) la página Fixear o Encantar y la deja dentro de la interfaz, ya no como ventana."""
+        if key not in self.pages:
+            sys.path.insert(0, str(ROOT / "scripts"))
+            if key == "fixear":
+                from encantar_ui import EnchantWindow as Page
+            else:
+                from mejorar_ui import MejoraWindow as Page
+            page = Page()
+            page.setWindowFlags(Qt.Widget)
+            page.hide()
+            self.lab_box.layout().addWidget(page)
+            self.pages[key] = page
+        return self.pages[key]
+
+    def set_view(self, view: str) -> None:
+        if view != self.view:
+            if self.enchanting() or self.recording():
+                self.bot.log("[PANEL] Termina primero lo que está en marcha: los dos mueven el mouse.")
+            else:
+                self.bot.toggle.running = False
+                if view != "farm":
+                    for page in self.pages.values():
+                        page.setVisible(False)
+                    self._page(view).show()
+                self.view = view
+                self._farm(view == "farm")
+                lab = view != "farm"
+                flags = Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                self.setWindowFlags(flags if lab else flags | Qt.WindowDoesNotAcceptFocus)   # los campos de texto necesitan el foco
+                self.setAttribute(Qt.WA_ShowWithoutActivating, not lab)
+                self.apply()
+        self.view_buttons[self.view].setChecked(True)
 
     # ---- acciones ----
     def enchanting(self) -> bool:
-        return self.enchant is not None and self.enchant.poll() is None
+        return any(p.proc.state() != QProcess.NotRunning for p in self.pages.values())
 
     def on_start(self) -> None:
-        if self.task == "encantar":
-            self.start_enchant()
+        if self.enchanting():
+            self.bot.log("[PANEL] Hay un encantado en marcha: los dos mueven el mouse.")
             return
         if MINUTES[self.min_i] and self.left_s <= 0:      # la sesión anterior se completó: empezar otra
             self.left_s = MINUTES[self.min_i] * 60.0
@@ -225,21 +300,16 @@ class ControlPanel(QWidget):
         self.bot.log("[PANEL] Bot DETENIDO")
 
     def on_close(self) -> None:
-        self.stop_enchant()
+        self.close_pages()
         self.stop_record()
         self.bot.log("[PANEL] Cerrando el programa.")
         self.quit_cb()
 
-    def start_enchant(self) -> None:
-        if not self.metas:
-            self.bot.log("[ENCANTAR] No hay metas en config.yaml (encantar.metas).")
-            return
-        if not find_hwnd(self.cfg["capture"]):
-            self.bot.log("[ENCANTAR] No encuentro la ventana del juego.")
-            return
-        self.bot.toggle.running = False
-        self.enchant = self._script("encantar.py", "--meta", self.metas[self.meta_i], "--max", str(TRIES[self.tries_i]))
-        threading.Thread(target=self._pump, args=(self.enchant, "ENCANTAR"), daemon=True, name="encantar").start()
+    def close_pages(self) -> None:
+        """Guarda lo elegido en Fixear / Encantar y detiene lo que estén haciendo."""
+        for page in self.pages.values():
+            page.save()
+        self.stop_enchant()
 
     def _script(self, name: str, *args: str) -> subprocess.Popen:
         return subprocess.Popen(
@@ -254,8 +324,10 @@ class ControlPanel(QWidget):
         self.bot.log(f"[{tag}] Terminado (código {proc.wait()}).")
 
     def stop_enchant(self) -> None:
-        if self.enchanting():
-            self.enchant.kill()
+        for page in self.pages.values():
+            if page.proc.state() != QProcess.NotRunning:
+                page.proc.kill()
+                page.proc.waitForFinished(2000)
 
     # ---- grabar tu partida ----
     def recording(self) -> bool:
@@ -315,32 +387,49 @@ class ControlPanel(QWidget):
 
     # ---- seguimiento de la ventana del juego ----
     def _layout_for(self, busy: bool) -> None:
-        if busy == self._compact:
+        key = (busy, self.view)
+        if key == self._compact:
             return
-        self._compact = busy
-        self.row_task.setVisible(not busy)
-        self.row_move.setVisible(not busy and self.task == "tierra")
-        self.move_help.setVisible(not busy and bool(self.move_help.text()))
-        self.row_time.setVisible(not busy and self.task != "encantar")
-        self.row_enchant.setVisible(not busy and self.task == "encantar")
+        self._compact = key
+        farm = self.view == "farm"
+        calm = farm and not busy
+        self.row_view.setVisible(not busy)
+        for w in (self.b_start, self.b_pause, self.b_rec, self.info):
+            w.setVisible(farm)
+        self.row_task.setVisible(calm)
+        self.row_move.setVisible(calm and self.task == "tierra")
+        self.move_help.setVisible(calm and bool(self.move_help.text()))
+        self.row_time.setVisible(calm)
+        self.row_enchant.setVisible(False)                # las metas fijas de config.yaml ya no se usan
+        self.lab_box.setVisible(not farm)
         self.b_cancel_off.setVisible(self.shutting_down)
         self.layout().activate()
-        self.adjustSize()
+        if farm:
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(16777215)
+            self.adjustSize()
+        else:                                             # nunca más alto que la pantalla (con escala de Windows caben menos px)
+            self.setFixedHeight(self.screen().availableGeometry().height())
+        self.update()
+        if not self.isVisible():
+            self.show()                                   # cambiar los flags de la ventana la oculta
 
     def tick(self) -> None:
         self.count_time(time.time())
         recording = self.recording()
-        if self.enchanting() or recording:
-            self.bot.toggle.running = False               # la tecla "." no arranca el bot mientras se encanta o graba
+        if self.enchanting() or recording or self.view != "farm":
+            self.bot.toggle.running = False               # la tecla "." no arranca el bot mientras se encanta, graba o se está en Fixear / Encantar
         running = self.bot.toggle.running
-        busy = running or self.enchanting() or recording
+        busy = running or recording
+        for b in self.view_buttons.values():
+            b.setEnabled(not (self.enchanting() or recording))
         self.b_rec.setText("■ Terminar grabación" if recording else "● Grabar")
         self.b_rec.setEnabled(recording or not busy)
         self._layout_for(busy)
         self.b_start.setEnabled(not busy)
         self.b_pause.setEnabled(busy)
         total = MINUTES[self.min_i] * 60
-        timed = self.task != "encantar" and 0 < self.left_s < total       # sesión a medias (en pausa)
+        timed = 0 < self.left_s < total       # sesión a medias (en pausa)
         text = f"quedan {int(self.left_s // 60)}:{int(self.left_s % 60):02d}" if timed else ""
         if recording:
             t = time.time() - self.rec_t0
@@ -357,7 +446,10 @@ class ControlPanel(QWidget):
         dpr = self.screen().devicePixelRatio()
         if hwnd:                                          # esquina superior izquierda del juego
             x, y, _, h = visible_rect(hwnd)
-            self.move(round((x + 8) / dpr), round((y + h * PANEL_TOP) / dpr))
+            if self.view == "farm":
+                self.move(round((x + 8) / dpr), round((y + h * PANEL_TOP) / dpr))
+            else:                                         # Fixear / Encantar: pegado a la esquina, como la antigua ventana
+                self.move(round(x / dpr), round(y / dpr))
         else:                                             # juego cerrado: esquina superior izquierda de la pantalla
             g = self.screen().availableGeometry()
             self.move(g.left() + 8, g.top() + 8)

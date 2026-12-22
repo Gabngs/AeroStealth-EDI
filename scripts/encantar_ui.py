@@ -1,7 +1,7 @@
-"""Interfaz del encantador (envuelve scripts/encantar.py), con el Laboratorio abierto. Pide permisos de administrador sola.
-  encantador.bat  (doble clic)  o  py scripts/encantar_ui.py
-La ventana va arriba a la izquierda para no tapar el inventario ni los tooltips (el bot lee la pantalla)."""
+"""Interfaz del encantador (envuelve scripts/encantar.py), con el Laboratorio abierto. Es la vista «Fixear» del panel.
+Va arriba a la izquierda para no tapar el inventario ni los tooltips (el bot lee la pantalla)."""
 import ctypes
+import itertools
 import json
 import sys
 import threading
@@ -15,8 +15,8 @@ except Exception:  # noqa: BLE001
     pass
 
 from PySide6.QtCore import QProcess, Qt, Signal  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter, QFormLayout, QHBoxLayout, QLabel, QLineEdit,  # noqa: E402
-                               QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QHBoxLayout, QLabel, QLineEdit,  # noqa: E402
+                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from src import catalogo  # noqa: E402
 from src.capture import find_hwnd  # noqa: E402
@@ -26,7 +26,6 @@ from encantar import load_selection, save_selection  # noqa: E402
 
 CARDS = (("rem_prefix", "Quitar prefijo"), ("rem_suffix", "Quitar sufijo"),
          ("gamble_prefix", "Gamble prefijo"), ("gamble_suffix", "Gamble sufijo"))
-UPGRADE_CARDS = (("protect", "Protección (Item Protect)"), ("chance", "Enchant Chance"))
 
 
 def _name_box(text: str) -> QComboBox:
@@ -60,10 +59,14 @@ class EnchantWindow(QWidget):
         self.kind.setCurrentText(goal.get("kind", "Arma primaria"))
         self.prefix = _name_box(goal.get("prefix", ""))
         self.suffix = _name_box(goal.get("suffix", ""))
+        alt = goal.get("alt") or {}                # «o también»: otro nombre que igualmente vale
+        self.alts = {"prefijo": _name_box(alt.get("prefijo", "")), "sufijo": _name_box(alt.get("sufijo", ""))}
+        for box in self.alts.values():
+            box.lineEdit().setPlaceholderText("(opcional) otro que también vale")
         self.info = QLabel()
         self.info.setWordWrap(True)
         self.picks = {part: set(v) for part, v in (goal.get("bonos") or {}).items()}
-        self.bonus_rows = {part: QVBoxLayout() for part in ("prefijo", "sufijo")}
+        self.bonus_rows = {slot: QVBoxLayout() for slot in ("prefijo", "prefijo2", "sufijo", "sufijo2")}
         self.shown = {}
         self.tries = QSpinBox()
         self.tries.setRange(0, 10000)
@@ -72,13 +75,13 @@ class EnchantWindow(QWidget):
         self.names_by_kind = dict(goal.get("por_tipo") or {})
         self.last_kind = self.kind.currentText()
         form = QFormLayout()
-        for label, widget in (("Tipo", self.kind), ("Prefijo", self.prefix), ("", self.bonus_rows["prefijo"]), ("Sufijo", self.suffix), ("", self.bonus_rows["sufijo"]), ("Máx. intentos", self.tries)):
+        for label, widget in (("Tipo", self.kind), ("Prefijo", self.prefix), ("", self.bonus_rows["prefijo"]), ("o también", self.alts["prefijo"]), ("", self.bonus_rows["prefijo2"]), ("Sufijo", self.suffix), ("", self.bonus_rows["sufijo"]), ("o también", self.alts["sufijo"]), ("", self.bonus_rows["sufijo2"]), ("Máx. intentos", self.tries)):
             form.addRow(label, widget) if label else form.addRow(widget)      # los bonos usan todo el ancho
         self.cards_panel = QWidget()
         cards = QFormLayout(self.cards_panel)
         cards.setContentsMargins(0, 0, 0, 0)
         self.cards, self.card_buttons = {}, []
-        for key, label in (*CARDS, *UPGRADE_CARDS):
+        for key, label in CARDS:
             field = QLineEdit((self.sel.get("cards") or {}).get(key, ""))
             button = QPushButton("Fijar")
             button.clicked.connect(lambda _=False, k=key: self.capture(k))
@@ -91,7 +94,7 @@ class EnchantWindow(QWidget):
         self.b_cards = QPushButton()
         self.b_cards.setCheckable(True)
         self.b_cards.toggled.connect(self.show_cards)
-        self.b_cards.setChecked(not all(self.cards[k].text().strip() for k, _ in CARDS))
+        self.b_cards.setChecked(not all(f.text().strip() for f in self.cards.values()))
         self.show_cards(self.b_cards.isChecked())
         self.b_discard = QPushButton("No trae el bono: seguir")
         self.b_discard.clicked.connect(lambda: self.start(discard=True))
@@ -104,15 +107,6 @@ class EnchantWindow(QWidget):
             box.toggled.connect(lambda on, p=part: self.set_only(p, on))
         self.status = QLabel()
         self.status.setWordWrap(True)
-        self.target = QSpinBox()
-        self.target.setRange(11, 15)
-        self.target.setValue(15)
-        self.use_chance = QCheckBox("Enchant Chance +15 % (solo de +14 a +15)")
-        self.use_chance.toggled.connect(self.validate)
-        self.b_up_probe = QPushButton("Probar mejora sin gastar (no pulsa ✓)")
-        self.b_up_probe.clicked.connect(lambda: self.upgrade(probe=True))
-        self.b_up = QPushButton("⬆ Subir de nivel (con protección; si falla, repite)")
-        self.b_up.clicked.connect(lambda: self.upgrade())
         self.show_weapon()
 
         self.b_start, self.b_stop = QPushButton("▶ Iniciar"), QPushButton("■ Detener")
@@ -128,27 +122,32 @@ class EnchantWindow(QWidget):
         note.setWordWrap(True)
         self.out = QPlainTextEdit()
         self.out.setReadOnly(True)
+        self.out.setFixedHeight(110)
 
         lay = QVBoxLayout(self)
         lay.addWidget(self.weapon)
         lay.addWidget(self.b_weapon)
-        lay.addLayout(form)
-        lay.addWidget(self.only["prefijo"])
-        lay.addWidget(self.only["sufijo"])
-        lay.addWidget(self.info)
+        options = QWidget()                      # con alternativas y bonos no cabe en la pantalla: esta zona hace scroll
+        inner = QVBoxLayout(options)
+        inner.setContentsMargins(0, 0, 4, 0)
+        inner.addLayout(form)
+        inner.addWidget(self.only["prefijo"])
+        inner.addWidget(self.only["sufijo"])
+        inner.addStretch()
+        self.opts_area = QScrollArea()
+        self.opts_area.setWidgetResizable(True)
+        self.opts_area.setFrameShape(QScrollArea.NoFrame)
+        self.opts_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.opts_area.setWidget(options)
+        self.opts_area.setMinimumHeight(120)     # ocupa lo que sobre: en una pantalla baja, el registro se sigue viendo
+        lay.addWidget(self.opts_area, 1)
+        lay.addWidget(self.info)                 # el resumen de la meta, siempre a la vista
         lay.addWidget(self.b_cards)
         lay.addWidget(self.cards_panel)
         lay.addWidget(note)
         lay.addWidget(self.status)
         lay.addWidget(self.b_probe)
         lay.addLayout(buttons)
-        up_row = QHBoxLayout()
-        up_row.addWidget(QLabel("Subir hasta +"))
-        up_row.addWidget(self.target)
-        up_row.addWidget(self.use_chance)
-        lay.addLayout(up_row)
-        lay.addWidget(self.b_up_probe)
-        lay.addWidget(self.b_up)
         lay.addWidget(self.b_discard)
         lay.addWidget(self.out)
 
@@ -161,6 +160,8 @@ class EnchantWindow(QWidget):
         self.kind.currentTextChanged.connect(self.change_kind)
         self.prefix.currentTextChanged.connect(self.show_info)
         self.suffix.currentTextChanged.connect(self.show_info)
+        for box in self.alts.values():
+            box.currentTextChanged.connect(self.show_info)
         for field in self.cards.values():
             field.textChanged.connect(self.validate)
         self.load_catalog()
@@ -176,9 +177,11 @@ class EnchantWindow(QWidget):
 
     def change_kind(self, kind: str) -> None:
         """Cada tipo recuerda sus nombres: un fix de arma no se queda puesto en la armadura."""
-        self.names_by_kind[self.last_kind] = [self.prefix.currentText(), self.suffix.currentText()]
+        boxes = (self.prefix, self.suffix, *self.alts.values())
+        self.names_by_kind[self.last_kind] = [box.currentText() for box in boxes]
         self.last_kind = kind
-        for box, text in zip((self.prefix, self.suffix), self.names_by_kind.get(kind, ["", ""])):
+        saved = self.names_by_kind.get(kind, [])
+        for box, text in zip(boxes, [*saved, "", "", "", ""]):
             box.blockSignals(True)
             box.setCurrentText(text)
             box.blockSignals(False)
@@ -205,7 +208,8 @@ class EnchantWindow(QWidget):
         if not any(names.values()):
             out.append("Elige un prefijo o un sufijo.")
         items, arma = self.current_items()
-        for part, name in names.items():
+        for slot, name in self.slot_names().items():
+            part = slot.rstrip("2")
             if items and name and catalogo.find(items, part, arma, name) is None:
                 out.append(f"«{name}» no existe como {part} de {kind.lower()}: elígelo de la lista.")
         for key, label in CARDS:
@@ -214,32 +218,12 @@ class EnchantWindow(QWidget):
                 out.append(f"Falta la carta «{label}».")
         return out
 
-    def upgrade_problems(self) -> list[str]:
-        out = []
-        if not self.sel.get("weapon"):
-            out.append("Fija el arma.")
-        if not self.cards["protect"].text().strip():
-            out.append("Fija la carta de protección: sin ella no subo de nivel.")
-        if self.use_chance.isChecked() and not self.cards["chance"].text().strip():
-            out.append("Fija la carta Enchant Chance o desmarca la casilla.")
-        return out
-
-    def upgrade(self, probe: bool = False) -> None:
-        problems = self.upgrade_problems()
-        if problems:
-            self.out.appendPlainText("\n".join(problems))
-            return
-        self.run_script(["--mejorar", str(self.target.value()), "--max", str(self.tries.value()),
-                         *(["--suerte"] if self.use_chance.isChecked() else []), *(["--probar"] if probe else [])])
-
     def validate(self, *_) -> None:
         problems = self.problems()
         self.status.setText("\n".join(f"⚠ {p}" for p in problems) if problems else "✔ Listo para empezar.")
         ready = not problems and self.proc.state() == QProcess.NotRunning
         self.b_start.setEnabled(ready)
         self.b_probe.setEnabled(ready)
-        for b in (self.b_up, self.b_up_probe):
-            b.setEnabled(self.proc.state() == QProcess.NotRunning and not self.upgrade_problems())
 
     def load_catalog(self, *_) -> None:
         tipo = catalogo.TIPOS[self.kind.currentText()][0]
@@ -269,11 +253,12 @@ class EnchantWindow(QWidget):
 
     def fill_names(self, *_) -> None:
         items, arma = self.current_items()
-        for box, part in ((self.prefix, "prefijo"), (self.suffix, "sufijo")):
+        for box, part, empty in ((self.prefix, "prefijo", []), (self.suffix, "sufijo", []),
+                                 (self.alts["prefijo"], "prefijo", [""]), (self.alts["sufijo"], "sufijo", [""])):
             text = box.currentText()
             box.blockSignals(True)
             box.clear()
-            box.addItems(catalogo.names(items, part, arma))
+            box.addItems(empty + catalogo.names(items, part, arma))     # la alternativa se puede dejar en blanco
             box.setCurrentText(text)
             box.blockSignals(False)
         self.show_info()
@@ -294,24 +279,42 @@ class EnchantWindow(QWidget):
     def apply_only(self) -> None:
         """Con «solo X», el otro lado se deshabilita: no se pide su nombre ni sus cartas y el script no puede tocarlo."""
         solo = self.solo()
-        self.prefix.setEnabled(solo != "sufijo")
-        self.suffix.setEnabled(solo != "prefijo")
+        for box, part in ((self.prefix, "prefijo"), (self.alts["prefijo"], "prefijo"),
+                          (self.suffix, "sufijo"), (self.alts["sufijo"], "sufijo")):
+            box.setEnabled(solo in (None, part))
 
-    def names(self) -> dict:
+    def slot_names(self) -> dict:
+        """Nombre escrito en cada hueco: «prefijo» / «sufijo» y sus alternativas «…2»."""
         solo = self.solo()
-        return {"prefijo": "" if solo == "sufijo" else self.prefix.currentText().strip(),
-                "sufijo": "" if solo == "prefijo" else self.suffix.currentText().strip()}
+        boxes = {"prefijo": self.prefix, "prefijo2": self.alts["prefijo"],
+                 "sufijo": self.suffix, "sufijo2": self.alts["sufijo"]}
+        return {slot: box.currentText().strip() if solo in (None, slot.rstrip("2")) else "" for slot, box in boxes.items()}
 
-    def stat_goal(self, only: str | None = None) -> dict:
+    def options(self, part: str) -> list[str]:
+        """Huecos con nombre de esa parte: cualquiera de ellos vale (solo puede salir uno)."""
+        names = self.slot_names()
+        return [s for s in (part, part + "2") if names[s]] or [part]
+
+    def chosen(self) -> list[tuple[str, str]]:
+        """Todas las combinaciones prefijo+sufijo que se dan por buenas."""
+        return list(itertools.product(self.options("prefijo"), self.options("sufijo")))
+
+    def names(self, combo: tuple | None = None) -> dict:
+        names = self.slot_names()
+        return {slot.rstrip("2"): names[slot] for slot in combo or self.chosen()[0]}
+
+    def stat_goal(self, only: str | None = None, combo: tuple | None = None) -> dict:
         """Números que deben leerse con los bonos marcados (only: lo de una sola parte)."""
         items, arma = self.current_items()
-        return catalogo.goal_stats(items, arma, {part: (name, self.picks.get(part, set()))
-                                                 for part, name in self.names().items() if only in (None, part)})
+        names = self.slot_names()
+        return catalogo.goal_stats(items, arma, {slot.rstrip("2"): (names[slot], self.picks.get(slot, set()))
+                                                 for slot in combo or self.chosen()[0] if only in (None, slot.rstrip("2"))})
 
-    def build_bonus(self, part: str, name: str) -> None:
+    def build_bonus(self, slot: str, name: str) -> None:
         """Casillas con los bonos que trae ese fix según la API."""
         items, arma = self.current_items()
-        item = catalogo.find(items, part, arma, name)
+        item = catalogo.find(items, slot.rstrip("2"), arma, name)
+        part = slot                                              # cada hueco tiene sus propias casillas
         key = (self.kind.currentText(), name.lower())
         if self.shown.get(part) == key:
             return
@@ -339,14 +342,14 @@ class EnchantWindow(QWidget):
             box.toggled.connect(lambda on, p=part, n=number: self.pick(p, n, on))
             layout.addWidget(box)
 
-    def manual_parts(self) -> list[str]:
+    def manual_parts(self, combo: tuple | None = None) -> list[str]:
         """Partes con un bono marcado que no sé leer: ahí decide el usuario."""
         items, arma = self.current_items()
-        out = []
-        for part, name in self.names().items():
-            item = catalogo.find(items, part, arma, name)
-            if item and any(b["bono"] in self.picks.get(part, ()) and not catalogo.checkable(b) for b in item["bonos"]):
-                out.append(part)
+        names, out = self.slot_names(), []
+        for slot in combo or self.chosen()[0]:
+            item = catalogo.find(items, slot.rstrip("2"), arma, names[slot])
+            if item and any(b["bono"] in self.picks.get(slot, ()) and not catalogo.checkable(b) for b in item["bonos"]):
+                out.append(slot.rstrip("2"))
         return out
 
     def pick(self, part: str, number: int, on: bool) -> None:
@@ -358,11 +361,21 @@ class EnchantWindow(QWidget):
         if not items:
             self.validate()
             return
-        for part, name in self.names().items():
-            self.build_bonus(part, name)
-        want = ", ".join(f"{k} {v}" for k, v in self.stat_goal().items())
-        manual = " Al salir, me detengo para que revises los bonos marcados que no leo." if self.manual_parts() else ""
-        self.info.setText(f"Para terminar: los nombres{' y ' + want if want else ''}.{manual}")
+        names = self.slot_names()
+        for slot, name in names.items():
+            self.build_bonus(slot, name)
+        sides = []
+        for part in ("prefijo", "sufijo"):
+            options = []
+            for slot in self.options(part):
+                if names[slot]:
+                    want = ", ".join(f"{k} {v}" for k, v in self.stat_goal(combo=(slot,)).items())
+                    options.append(f"«{names[slot]}»" + (f" ({want})" if want else ""))
+            if options:
+                sides.append(f"{part} " + " o ".join(options))
+        manual = (" Al salir, me detengo para que revises los bonos marcados que no leo."
+                  if any(self.manual_parts(c) for c in self.chosen()) else "")
+        self.info.setText(f"Para terminar: {'; '.join(sides)}.{manual}")
         self.b_discard.setVisible(False)
         self.validate()
 
@@ -374,36 +387,45 @@ class EnchantWindow(QWidget):
         self.sel["cards"] = {k: f.text().strip() for k, f in self.cards.items()}
         self.sel["goal"] = {"solo": self.solo(), "kind": self.kind.currentText(), "prefix": self.prefix.currentText().strip(),
                             "suffix": self.suffix.currentText().strip(),
+                            "alt": {k: b.currentText().strip() for k, b in self.alts.items()},
                             "bonos": {k: sorted(v) for k, v in self.picks.items()}, "limit": self.tries.value(),
                             "por_tipo": self.names_by_kind}
         save_selection(self.sel)
 
     def goal_args(self) -> list[str] | None:
+        if not any(self.names().values()):
+            self.out.appendPlainText("Pon al menos un prefijo o un sufijo.")
+            return None
+        combos = self.chosen()
+        args = self.combo_args(combos[0])
+        if self.solo():
+            args += ["--solo", self.solo()]
+        args += ["--tipo", self.kind.currentText()]
+        if len(combos) > 1:
+            args += ["--variantes", json.dumps([self.combo_args(c) for c in combos], ensure_ascii=False)]
+        return args
+
+    def combo_args(self, combo: tuple) -> list[str]:
+        """La meta de una combinación concreta de prefijo y sufijo."""
         args = []
-        names = self.names()
+        names = self.names(combo)
         for flag, part in (("--prefijo", "prefijo"), ("--sufijo", "sufijo")):
             if names[part]:
                 args += [flag, names[part]]
-        if not args:
-            self.out.appendPlainText("Pon al menos un prefijo o un sufijo.")
-            return None
-        if self.solo():
-            args += ["--solo", self.solo()]
-        total = self.stat_goal()
-        args += ["--tipo", self.kind.currentText()]
+        total = self.stat_goal(combo=combo)
         if total and not all(names.values()):          # la otra parte es libre: su aporte contamina el total
             for part in ("prefijo", "sufijo"):         # -> se mide lo que AÑADE la parte pedida (arma sin ella vs con ella)
                 if names[part]:
-                    for key, cond in self.stat_goal(only=part).items():
+                    for key, cond in self.stat_goal(only=part, combo=combo).items():
                         args += [f"--delta-{part}", f"{key}{cond}"]
             total = {}
         for key, cond in total.items():
             args += ["--stat", f"{key}{cond}"]
         if total:                                      # lo que debe traer cada parte por separado
             for part in ("prefijo", "sufijo"):
-                for key, cond in self.stat_goal(only=part).items():
+                for key, cond in self.stat_goal(only=part, combo=combo).items():
                     args += [f"--parte-{part}", f"{key}{cond}"]
-        for part in self.manual_parts():
+        for part in self.manual_parts(combo):
             args += ["--revisar", part]
         return args
 
@@ -424,14 +446,12 @@ class EnchantWindow(QWidget):
         for b in (self.b_weapon, *self.card_buttons, self.kind, self.tries, *self.only.values()):
             b.setEnabled(not busy)
         if busy:
-            self.prefix.setEnabled(False)
-            self.suffix.setEnabled(False)
+            for box in (self.prefix, self.suffix, *self.alts.values()):
+                box.setEnabled(False)
         else:
             self.apply_only()
         self.b_start.setEnabled(not busy and not self.problems())
         self.b_probe.setEnabled(self.b_start.isEnabled())
-        for b in (self.b_up, self.b_up_probe):
-            b.setEnabled(not busy and not self.upgrade_problems())
         self.b_stop.setEnabled(busy)
 
     def start(self, *_, discard: bool = False, probe: bool = False) -> None:
@@ -493,19 +513,3 @@ class EnchantWindow(QWidget):
             self.proc.kill()
             self.proc.waitForFinished(2000)
         event.accept()
-
-
-def main() -> None:
-    if not ctypes.windll.shell32.IsUserAnAdmin():      # el juego corre elevado: me relanzo como administrador
-        pythonw = Path(sys.executable).with_name("pythonw.exe")
-        ctypes.windll.shell32.ShellExecuteW(None, "runas", str(pythonw), f'-X utf8 -W ignore "{Path(__file__).resolve()}"',
-                                            str(ROOT), 1)
-        return
-    app = QApplication(sys.argv)
-    window = EnchantWindow()
-    window.show()
-    sys.exit(app.exec())
-
-
-if __name__ == "__main__":
-    main()

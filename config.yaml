@@ -3,7 +3,7 @@
 capture:
   source: process            # process | window | monitor
   process_name: "Engine"    # source: process → nombre del .exe (parcial, sin importar mayúsculas).
-                             #   Mira el nombre exacto con: python scripts/listar_ventanas.py
+                             #   Es el nombre del .exe tal como sale en el Administrador de tareas.
   window_title: "AceOnline"  # source: window → parte del título de la ventana
   monitor: 1                 # source: monitor → 1 = pantalla principal
   view_fps: 60               # fps de la vista en vivo

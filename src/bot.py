@@ -208,6 +208,7 @@ class Bot:
         self.view_cb = view_cb
         self._last_boxes: list = []
         self.stop = False
+        self.idle = False                   # el panel está en Fixear / Encantar: no se captura ni se detecta
         self.msg = "Iniciando…"
         self.fps = 0.0
         self._afk_next, self._afk_hits, self._afk_job = 0.0, None, None
@@ -411,6 +412,9 @@ class Bot:
         try:
             self.warmup()
             while not self.stop:
+                if self.idle and not active:
+                    time.sleep(0.2)
+                    continue
                 t_loop = time.perf_counter()
                 try:
                     with self.m.timer("grab"):
