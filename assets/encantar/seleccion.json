@@ -7,9 +7,9 @@
   },
   "goal": {
     "solo": null,
-    "kind": "Arma primaria",
-    "prefix": "Wrath",
-    "suffix": "Wrath",
+    "kind": "Arma secundaria",
+    "prefix": "Legend",
+    "suffix": "Legend",
     "alt": {
       "prefijo": "",
       "sufijo": ""
@@ -20,19 +20,28 @@
       ],
       "sufijo": [
         1
-      ],
-      "prefijo2": [
-        1
-      ],
-      "sufijo2": []
+      ]
     },
     "limit": 0,
-    "por_tipo": {}
+    "por_tipo": {
+      "Arma primaria": [
+        "Wrath",
+        "Wrath",
+        "",
+        ""
+      ],
+      "Armadura": [
+        "B",
+        "Bathin",
+        "",
+        ""
+      ]
+    }
   },
   "weapon": {
-    "name": "Bawoo Revision",
-    "base": "Bawoo Revision",
-    "uid": "4842112",
+    "name": "+ 10 Clay V5",
+    "base": "Clay Vs",
+    "uid": "4840902",
     "kind": "arma"
   }
 }
