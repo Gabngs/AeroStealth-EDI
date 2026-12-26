@@ -2,23 +2,29 @@
   "cards": {
     "rem_prefix": "Prefix Removal Card",
     "rem_suffix": "Suffix Removal Card",
-    "gamble_prefix": "Prefix Advanced Aero Gamble",
-    "gamble_suffix": "Suffix Advanced Aero Gamble"
+    "gamble_prefix": "Prefix Advanced Weapon Hyper Gamble Car",
+    "gamble_suffix": "Suffix Advanced Weapon Hyper Gamble Car"
   },
   "goal": {
-    "solo": null,
+    "solo": "prefijo",
     "kind": "Arma secundaria",
-    "prefix": "Legend",
+    "prefix": "Warrior",
     "suffix": "Legend",
     "alt": {
       "prefijo": "",
-      "sufijo": ""
+      "sufijo": "Warrior"
     },
     "bonos": {
       "prefijo": [
         1
       ],
       "sufijo": [
+        1
+      ],
+      "prefijo2": [
+        1
+      ],
+      "sufijo2": [
         1
       ]
     },
@@ -39,9 +45,25 @@
     }
   },
   "weapon": {
-    "name": "+ 10 Clay V5",
-    "base": "Clay Vs",
-    "uid": "4840902",
+    "name": "+ 10 Hieros Ver. 5",
+    "base": "Hieros Ver. 5",
+    "uid": "4840798",
     "kind": "arma"
+  },
+  "library": {
+    "rem_prefix": [
+      "Prefix Removal Card"
+    ],
+    "rem_suffix": [
+      "Suffix Removal Card"
+    ],
+    "gamble_prefix": [
+      "Prefix Advanced Aero Gamble",
+      "Prefix Advanced Weapon Hyper Gamble Car"
+    ],
+    "gamble_suffix": [
+      "Suffix Advanced Aero Gamble",
+      "Suffix Advanced Weapon Hyper Gamble Car"
+    ]
   }
 }

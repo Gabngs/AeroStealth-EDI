@@ -15,14 +15,14 @@ except Exception:  # noqa: BLE001
     pass
 
 from PySide6.QtCore import QProcess, Qt, Signal  # noqa: E402
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QHBoxLayout, QLabel, QLineEdit,  # noqa: E402
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QFormLayout, QHBoxLayout, QLabel,  # noqa: E402
                                QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from src import catalogo  # noqa: E402
 from src.capture import find_hwnd  # noqa: E402
 from src.config import ROOT, load_config  # noqa: E402
 sys.path.insert(0, str(ROOT / "scripts"))
-from encantar import load_selection, save_selection  # noqa: E402
+from encantar import keep_card, load_selection, save_selection, use_card  # noqa: E402
 
 CARDS = (("rem_prefix", "Quitar prefijo"), ("rem_suffix", "Quitar sufijo"),
          ("gamble_prefix", "Gamble prefijo"), ("gamble_suffix", "Gamble sufijo"))
@@ -81,8 +81,14 @@ class EnchantWindow(QWidget):
         cards = QFormLayout(self.cards_panel)
         cards.setContentsMargins(0, 0, 0, 0)
         self.cards, self.card_buttons = {}, []
+        self.card_dir = ROOT / self.cfg["encantar"]["templates"]
         for key, label in CARDS:
-            field = QLineEdit((self.sel.get("cards") or {}).get(key, ""))
+            title = (self.sel.get("cards") or {}).get(key, "")
+            keep_card(self.sel, key, title, self.card_dir)          # la que ya estaba fijada entra en la biblioteca
+            field = QComboBox()                                     # las cartas fijadas: se elige cuál usar
+            field.addItems(self.sel.get("library", {}).get(key, []))
+            field.setCurrentText(title)
+            field.setMinimumWidth(230)
             button = QPushButton("Fijar")
             button.clicked.connect(lambda _=False, k=key: self.capture(k))
             row = QHBoxLayout()
@@ -94,7 +100,7 @@ class EnchantWindow(QWidget):
         self.b_cards = QPushButton()
         self.b_cards.setCheckable(True)
         self.b_cards.toggled.connect(self.show_cards)
-        self.b_cards.setChecked(not all(f.text().strip() for f in self.cards.values()))
+        self.b_cards.setChecked(not all(f.currentText() for f in self.cards.values()))
         self.show_cards(self.b_cards.isChecked())
         self.b_discard = QPushButton("No trae el bono: seguir")
         self.b_discard.clicked.connect(lambda: self.start(discard=True))
@@ -162,8 +168,8 @@ class EnchantWindow(QWidget):
         self.suffix.currentTextChanged.connect(self.show_info)
         for box in self.alts.values():
             box.currentTextChanged.connect(self.show_info)
-        for field in self.cards.values():
-            field.textChanged.connect(self.validate)
+        for key, field in self.cards.items():
+            field.currentTextChanged.connect(lambda title, k=key: self.choose_card(k, title))
         self.load_catalog()
         self.apply_only()
         self.validate()
@@ -214,7 +220,7 @@ class EnchantWindow(QWidget):
                 out.append(f"«{name}» no existe como {part} de {kind.lower()}: elígelo de la lista.")
         for key, label in CARDS:
             side = "prefijo" if key.endswith("prefix") else "sufijo"
-            if names[side] and not self.cards[key].text().strip():
+            if names[side] and not self.cards[key].currentText():
                 out.append(f"Falta la carta «{label}».")
         return out
 
@@ -384,7 +390,7 @@ class EnchantWindow(QWidget):
         self.weapon.setText(f"Objeto: {w['name']}\nBase: {w['base']} · UID {w['uid']}" if w else "Objeto: sin fijar")
 
     def save(self) -> None:
-        self.sel["cards"] = {k: f.text().strip() for k, f in self.cards.items()}
+        self.sel["cards"] = {k: f.currentText() for k, f in self.cards.items()}
         self.sel["goal"] = {"solo": self.solo(), "kind": self.kind.currentText(), "prefix": self.prefix.currentText().strip(),
                             "suffix": self.suffix.currentText().strip(),
                             "alt": {k: b.currentText().strip() for k, b in self.alts.items()},
@@ -464,6 +470,11 @@ class EnchantWindow(QWidget):
         self.b_discard.setVisible(False)
         self.run_script(["--max", str(self.tries.value()), *goal, *(["--descartar"] if discard else []), *(["--probar"] if probe else [])])
 
+    def choose_card(self, key: str, title: str) -> None:
+        use_card(key, title, self.card_dir)
+        self.save()
+        self.validate()
+
     def capture(self, kind: str) -> None:
         self.run_script(["--capturar", kind])
 
@@ -481,7 +492,13 @@ class EnchantWindow(QWidget):
             elif self.kind.currentText() == "Armadura":
                 self.kind.setCurrentText("Arma primaria")
         else:
-            self.cards[kind].setText(data["title"])
+            title, field = data["title"], self.cards[kind]
+            keep_card(self.sel, kind, title, self.card_dir)        # el icono recién capturado
+            field.blockSignals(True)
+            if field.findText(title) < 0:
+                field.addItem(title)
+            field.setCurrentText(title)
+            field.blockSignals(False)
         self.save()
         self.validate()
         self.out.appendPlainText("Fijado.")

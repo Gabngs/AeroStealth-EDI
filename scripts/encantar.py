@@ -62,6 +62,41 @@ def same_card(want: str, got: str) -> bool:
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
 
 
+def card_fits(key: str, title: str) -> bool:
+    """¿Este título sirve para esa casilla? ('gamble_prefix' pide un Gamble de prefijo, no otra carta)."""
+    a = re.sub(r"[^a-z]", "", title.lower())
+    kind, part = key.split("_")
+    return part in a and ("removal" if kind == "rem" else "gamble") in a
+
+
+# Biblioteca de cartas: un icono por título, para alternar entre tipos (Aero, Hyper…) sin volver a fijarlas.
+# La que está en uso se copia a <casilla>.png, que es la que busca Lab.
+def card_file(title: str, folder: Path) -> Path:
+    return folder / "cartas" / (re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") + ".png")
+
+
+def keep_card(sel: dict, key: str, title: str, folder: Path) -> None:
+    """Apunta la carta que está puesta en la casilla `key` junto con su icono."""
+    icon = folder / f"{key}.png"
+    if not title or not icon.exists():
+        return
+    path = card_file(title, folder)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(icon.read_bytes())
+    known = sel.setdefault("library", {}).setdefault(key, [])
+    if title not in known:
+        known.append(title)
+
+
+def use_card(key: str, title: str, folder: Path) -> bool:
+    """Deja activo el icono de una carta ya conocida. False si no la tengo guardada."""
+    path = card_file(title, folder)
+    if not path.exists():
+        return False
+    (folder / f"{key}.png").write_bytes(path.read_bytes())
+    return True
+
+
 def level_of(w: dict | None) -> int | None:
     """Nivel de mejora del nombre del tooltip: '+14 …' -> 14."""
     m = re.match(r"\+?\s*(\d+)", (w or {}).get("name", ""))
@@ -189,6 +224,9 @@ class Lab:
 
     def find(self, name: str, fr=None):
         """Casilla del ítem, reconocida por el icono guardado al fijarlo. Nunca recorre todo el inventario.
+        ¿Para qué fijar si se compara una imagen? El icono solo dice «se parece»: hay armas distintas con el mismo
+        icono. Fijar guarda además el UID (único por objeto, leído del tooltip) y el icono de SU casilla; así el icono
+        sirve para localizar rápido (sin pasear el mouse) y el UID para confirmar que es MI objeto.
         Las cartas no necesitan tooltip; el arma se confirma por UID."""
         g = self.c["grid"]
         fr = self.look() if fr is None else fr
@@ -327,25 +365,47 @@ class Lab:
                 ci -= 1                                      # al salir el arma, lo de detrás se corre una casilla
             order.append((n, (ci % cols, ci // cols)))
         self.neutral = False
+        base = self.final_crop(fr)                           # Final vacío: referencia para saber cuándo aplicó
         for _, cr in order:
             self._quick(self.cell_center(*cr), 2)
         check = self.c["lab"]["check"]
         self._quick(check)                                   # aplica
-        time.sleep(0.1)
-        self._quick(check)                                   # devuelve el arma
-        self.neutral = True                                  # el mouse queda sobre ✓: sin tooltip
-        self.wait_landed(w)
+        self.wait_final(base, filled=True)                   # el 2.º ✓ solo vale cuando el resultado ya está en Final
+        for _ in range(4):
+            self._quick(check)                               # devuelve el arma
+            self.neutral = True                              # el mouse queda sobre ✓: sin tooltip
+            if self.wait_landed(w):
+                break
+            if not self.wait_final(base, filled=True, timeout=0.3):
+                break                                        # Final ya está vacío: no repito ✓ (gastaría cartas)
         self.snap = self.frame()                             # con el mouse quieto: sirve de validación del siguiente ciclo
         return self.read_at(self.cell_center(*w), timeout=2.0) if read else None
 
-    def wait_landed(self, cr) -> None:
-        """Espera (lo justo) a que el arma esté de vuelta en su casilla."""
+    def final_crop(self, fr=None) -> np.ndarray:
+        fr = self.frame() if fr is None else fr
+        x, y = (int(v) for v in self.c["lab"]["final"])
+        return fr[y - 14:y + 14, x - 14:x + 14, :3].astype(np.int16)
+
+    def wait_final(self, base, filled: bool, timeout: float = 3.0) -> bool:
+        """Espera a que la casilla Final tenga (filled) o no tenga algo distinto de la referencia vacía `base`."""
+        end = time.time() + timeout
+        while True:
+            has = float(np.abs(self.final_crop() - base).mean() / 255) > 0.04
+            if has == filled:
+                return True
+            if time.time() > end:
+                return False
+            time.sleep(0.05)
+
+    def wait_landed(self, cr) -> bool:
+        """Espera (lo justo) a que el arma esté de vuelta en su casilla. False si no volvió."""
         path = self._tpl_path("weapon")
         tpl = cv2.imread(str(path)) if path.exists() else None
         for _ in range(40):
             if self._icon_diff(self.frame(), cr, tpl) <= 0.08:
-                return
+                return True
             time.sleep(0.05)
+        return False
 
     def go(self, *cards: str, read: bool = True) -> dict | None:
         return self.step(*cards) if self.verify else self.step_fast(*cards, read=read)
@@ -479,6 +539,9 @@ class Lab:
             data = w if w and w["uid"] and w["base"] else None
         else:
             data = self._card_title(fr, x)
+            if data and not card_fits(kind, data["title"]):
+                print(f"«{data['title']}» no sirve para esa casilla: no la guardo.")
+                data = None
         if data and not self.remember_under_mouse(kind, x, y):
             return None
         return data

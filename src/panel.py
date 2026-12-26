@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -79,10 +80,11 @@ class _NoFarm:
 
 class ControlPanel(QWidget):
     def __init__(self, cfg: dict, make_farm, quit_cb, task: str = "tierra", move: str | None = None, view: str = "fixear"):
-        """make_farm() -> (bot, capa): solo se llama la primera vez que se elige «Farmear»."""
+        """make_farm() -> (capa, crear_bot): solo se llama al elegir «Farmear»; crear_bot() tarda y corre en otro hilo."""
         super().__init__()
         self.cfg, self.quit_cb, self.make_farm = cfg, quit_cb, make_farm
         self.bot, self.overlay = _NoFarm(cfg), None
+        self.loading, self._loaded = False, None           # el bot se crea en segundo plano (_load_bot)
         self.task, self.move_mode = task, move or move_from_config(cfg["controls"])
         self.use_siege = cfg["controls"].get("use_siege", True)
         self.metas = list((cfg.get("encantar") or {}).get("metas") or {})
@@ -238,11 +240,40 @@ class ControlPanel(QWidget):
     def _farm(self, on: bool) -> None:
         """Enciende o apaga el rastreo (captura, detector y capa de cajas y mira). Se crea la primera vez que se pide."""
         if on and self.overlay is None:
-            self.bot, self.overlay = self.make_farm()
-            self.apply()
+            self.overlay, create_bot = self.make_farm()
+            self._load_bot(create_bot)
+        elif on and isinstance(self.bot, _NoFarm) and not self.loading:    # la carga anterior falló: reintentar
+            self._load_bot(self.make_farm()[1])
         if self.overlay is not None:
             self.bot.idle = not on
             self.overlay.set_enabled(on)
+
+    def _load_bot(self, create_bot) -> None:
+        """Cargar el modelo tarda varios segundos: en el hilo de la interfaz Windows la daba por colgada."""
+        self.loading = True
+        self.bot.msg = "Iniciando…"                        # --auto / --start esperan a que cambie
+
+        def work() -> None:
+            try:
+                self._loaded = create_bot()
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                self._loaded = e
+
+        threading.Thread(target=work, daemon=True, name="cargar").start()
+
+    def _finish_loading(self) -> None:
+        """Recoge (ya en el hilo de la interfaz) el bot que se creó en segundo plano."""
+        result, self._loaded, self.loading = self._loaded, None, False
+        if isinstance(result, Exception):
+            self.bot.msg = ""
+            self.bot.log(f"[PANEL] No se pudo preparar el farmeo: {result}")
+            self.info.setText("Error al cargar (ver logs)")
+            return
+        self.bot = result
+        self.bot.idle = self.view != "farm"
+        self.info.setText("")
+        self.apply()
 
     def _page(self, key: str):
         """Crea (la primera vez) la página Fixear o Encantar y la deja dentro de la interfaz, ya no como ventana."""
@@ -283,6 +314,8 @@ class ControlPanel(QWidget):
         return any(p.proc.state() != QProcess.NotRunning for p in self.pages.values())
 
     def on_start(self) -> None:
+        if self.loading:
+            return
         if self.enchanting():
             self.bot.log("[PANEL] Hay un encantado en marcha: los dos mueven el mouse.")
             return
@@ -415,6 +448,8 @@ class ControlPanel(QWidget):
             self.show()                                   # cambiar los flags de la ventana la oculta
 
     def tick(self) -> None:
+        if self._loaded is not None:
+            self._finish_loading()
         self.count_time(time.time())
         recording = self.recording()
         if self.enchanting() or recording or self.view != "farm":
@@ -426,7 +461,7 @@ class ControlPanel(QWidget):
         self.b_rec.setText("■ Terminar grabación" if recording else "● Grabar")
         self.b_rec.setEnabled(recording or not busy)
         self._layout_for(busy)
-        self.b_start.setEnabled(not busy)
+        self.b_start.setEnabled(not busy and not isinstance(self.bot, _NoFarm))
         self.b_pause.setEnabled(busy)
         total = MINUTES[self.min_i] * 60
         timed = 0 < self.left_s < total       # sesión a medias (en pausa)
@@ -434,6 +469,10 @@ class ControlPanel(QWidget):
         if recording:
             t = time.time() - self.rec_t0
             text = f"empieza en {-t:.0f} s" if t < 0 else f"grabando {int(t // 60)}:{int(t % 60):02d}"
+        elif self.loading:
+            text = "Cargando…"
+        elif isinstance(self.bot, _NoFarm) and self.overlay is not None:
+            text = "Error al cargar (ver logs)"
         if text != self.info.text():
             self.info.setText(text)
             self.adjustSize()

@@ -39,11 +39,15 @@ def main() -> None:
 
     def make_farm():
         """Todo lo del farmeo (modelo, captura, capa sobre el juego): el panel lo pide al elegir «Farmear»."""
-        from src.air_mode import AirBot
-        import src.bot as bot_mod
-        overlay = BotOverlay(cfg)
+        overlay = BotOverlay(cfg)                                 # las ventanas y señales Qt, en el hilo de la interfaz
         bridge = _Bridge()
         bridge.state.connect(overlay.set_state)
+        return overlay, lambda: create_bot(bridge)
+
+    def create_bot(bridge):
+        """La parte lenta (torch y el modelo): el panel la ejecuta en un hilo aparte."""
+        from src.air_mode import AirBot
+        import src.bot as bot_mod
         bot = AirBot(cfg, view_cb=bridge.state.emit)              # sirve para tierra y vuelo: la interfaz elige
         bot.bridge = bridge
         for flag, const in (("--fuego", "FIRE_MAX_S"), ("--pausa", "COOL_S")):   # segundos de fuego seguido y de enfriamiento
@@ -56,7 +60,7 @@ def main() -> None:
             bot.log(f"Traza en {bot.trace_dir}")
         threads.append(threading.Thread(target=bot.run, daemon=True, name="bot"))
         threads[-1].start()
-        return bot, overlay
+        return bot
 
     task = "aire" if "--aire" in sys.argv else "fijar" if "--fijar" in sys.argv else "tierra"
     move = "girar" if "--quieto" in sys.argv else None            # --quieto: nunca avanza ni retrocede, solo gira

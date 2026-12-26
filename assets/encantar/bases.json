@@ -20,5 +20,27 @@
     5
    ]
   }
+ },
+ {
+  "uid": "4840902",
+  "part": "prefix",
+  "other": "Legend",
+  "stats": {
+   "ataque": [
+    5,
+    5
+   ]
+  }
+ },
+ {
+  "uid": "4840798",
+  "part": "prefix",
+  "other": "Legend",
+  "stats": {
+   "ataque": [
+    5,
+    5
+   ]
+  }
  }
 ]
